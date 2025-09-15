@@ -25,25 +25,35 @@ async function main() {
 
   try {
     const client = new NotionClient(notionToken);
-    const page = await client.extractPageFromUrl(pageUrl);
-
-    const converter = new MarkdownConverter();
-    const markdown = converter.convertPageToMarkdownString(page);
+    const result = await client.extractFromUrl(pageUrl);
 
     const outputDir = join(process.cwd(), 'output');
     await ensureDirectoryExists(outputDir);
 
-    const filename = sanitizeFilename(page.title) + '.md';
-    const filePath = join(outputDir, filename);
+    if ('blocks' in result) {
+      const converter = new MarkdownConverter();
+      const markdown = converter.convertPageToMarkdownString(result);
 
-    await fs.writeFile(filePath, markdown, 'utf-8');
+      const filename = sanitizeFilename(result.title) + '.md';
+      const filePath = join(outputDir, filename);
 
-    consola.success(`Markdown file created: ${filePath}`);
-    consola.info(`Title: ${page.title}`);
-    consola.info(`Blocks converted: ${page.blocks.length}`);
+      await fs.writeFile(filePath, markdown, 'utf-8');
+
+      consola.success(`Markdown file created: ${filePath}`);
+      consola.info(`Title: ${result.title}`);
+      consola.info(`Blocks converted: ${result.blocks.length}`);
+    } else {
+      consola.success(`Database extracted: ${result.title}`);
+      consola.info(`Pages found: ${result.pages.length}`);
+      consola.info('Database extraction completed. Use individual page URLs to convert specific pages to markdown.');
+
+      result.pages.forEach((page, index) => {
+        consola.info(`${index + 1}. Page ID: ${page.id} - URL: ${page.url}`);
+      });
+    }
 
   } catch (error) {
-    consola.error('Failed to extract page:', error);
+    consola.error('Failed to extract:', error);
     process.exit(1);
   }
 }

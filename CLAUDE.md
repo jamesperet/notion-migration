@@ -5,10 +5,12 @@
 notion-migration/
 ├── src/
 │   ├── types/
-│   │   ├── notion.ts              # TypeScript interfaces for Notion data
+│   │   ├── notion.ts              # TypeScript interfaces for Notion data (pages & databases)
 │   │   └── markdown.ts            # TypeScript interfaces for markdown conversion
 │   ├── services/
-│   │   ├── notion-client.ts       # Notion API wrapper class
+│   │   ├── notion-client.ts       # Main orchestrator and URL routing service
+│   │   ├── notion-page.ts         # Page extraction service
+│   │   ├── notion-database.ts     # Database extraction service
 │   │   └── markdown-converter.ts  # Main markdown conversion service
 │   ├── utils/
 │   │   ├── metadata-extractor.ts  # Extract metadata from Notion properties
@@ -31,6 +33,9 @@ notion-migration/
 ### `src/types/notion.ts`
 - **NotionBlock**: Basic block structure with id, type, content, and optional children
 - **NotionPage**: Complete page structure with metadata and blocks array
+- **NotionDatabase**: Database structure with metadata and pages array
+- **NotionDatabasePage**: Page summary within a database (without full content)
+- **NotionResult**: Union type for page or database results
 - Simple interfaces to type the Notion API responses
 
 ### `src/types/markdown.ts`
@@ -39,12 +44,29 @@ notion-migration/
 - **ConvertedMarkdown**: Result object containing front matter, content, and full document
 
 ### `src/services/notion-client.ts`
-- **NotionClient class**: Main wrapper around @notionhq/client
-- **extractPageFromUrl()**: Takes Notion URL, extracts page ID, fetches complete page data
-- **extractPageIdFromUrl()**: Parses Notion URLs to get the page ID
+- **NotionClient class**: Main orchestrator for URL routing and service coordination
+- **extractFromUrl()**: Takes any Notion URL, detects type (page/database), routes to appropriate service
+- **extractIdFromUrl()**: Parses Notion URLs to get the ID
+- Routes page URLs to NotionPageService and database URLs to NotionDatabaseService
+- Implements try-catch logic to detect database vs page URLs automatically
+- Clean separation of concerns with service delegation
+
+### `src/services/notion-page.ts`
+- **NotionPageService class**: Dedicated page extraction service
+- **extractPageFromUrl()**: Takes Notion page URL, extracts page ID, fetches complete page data
 - **getAllBlocks()**: Recursively fetches all blocks including nested children
 - **extractTitle()**: Finds title property from page properties
+- **extractPageIdFromUrl()**: Parses page URLs to get the page ID
 - Handles TypeScript union types from Notion API responses
+
+### `src/services/notion-database.ts`
+- **NotionDatabaseService class**: Dedicated database extraction service
+- **extractDatabaseFromUrl()**: Takes database URL, extracts all pages with pagination
+- **extractDatabaseIdFromUrl()**: Parses database URLs to get the database ID
+- **extractDatabaseTitle()**: Extracts database title from database details
+- Implements pagination to fetch ALL pages (not just first 100)
+- Uses direct HTTP API calls to work around SDK limitations
+- Progress tracking for large databases
 
 ### `src/services/markdown-converter.ts`
 - **MarkdownConverter class**: Main orchestrator for markdown conversion
@@ -66,12 +88,13 @@ notion-migration/
 - Supports all major block types: headings, lists, code, quotes, images, embeds, etc.
 
 ### `src/index.ts`
-- CLI entry point that takes page URL as argument
+- CLI entry point that takes any Notion URL as argument (page or database)
 - Loads environment variables with dotenv
-- Creates NotionClient instance and extracts page
-- Converts page to markdown using MarkdownConverter
-- Writes markdown files to output directory with sanitized filenames
-- Basic error handling and argument validation
+- Creates NotionClient instance and extracts data using unified interface
+- Handles both page and database results with type checking
+- For pages: Converts to markdown and saves to output directory
+- For databases: Lists all pages with URLs for manual conversion
+- Comprehensive error handling and argument validation
 
 ## Dependencies
 - `@notionhq/client` - Official Notion JavaScript SDK v5.1.0
@@ -81,7 +104,7 @@ notion-migration/
 - `typescript` + `@types/node` + `ts-node` - TypeScript development
 
 ## Scripts
-- `npm run dev <notion-url>` - Run with ts-node for development
+- `npm run dev <notion-url>` - Run with ts-node for development (supports pages and databases)
 - `npm run build` - Compile TypeScript to dist/
 - `npm start` - Run compiled JavaScript
 
@@ -90,9 +113,12 @@ Required in `.env`:
 - `NOTION_TOKEN` - Notion integration token (starts with `secret_`)
 
 ## Current State
-- ✅ Basic page extraction working
+- ✅ Individual page extraction working
+- ✅ **Database extraction with full pagination support**
+- ✅ **Automatic URL type detection (page vs database)**
+- ✅ **Modular service architecture with clean separation**
 - ✅ Recursive block fetching
-- ✅ TypeScript type safety
+- ✅ TypeScript type safety with comprehensive interfaces
 - ✅ Error handling and logging
 - ✅ Markdown conversion with YAML front matter
 - ✅ File output to organized directory structure
@@ -100,14 +126,23 @@ Required in `.env`:
 - ✅ Metadata extraction from Notion properties
 - ✅ Rich text formatting (bold, italic, links, code)
 - ✅ Nested blocks and lists
+- ✅ **Progress tracking for large database extractions**
 - 🚧 No Obsidian integration yet
-- 🚧 No batch processing of multiple pages
-- 🚧 No database/collection support
+- 🚧 No batch processing of database pages
+- 🚧 No media file downloads
 
 ## Next Development Steps
-1. Add support for multiple pages/databases
+1. Add batch processing for database pages (convert multiple pages at once)
 2. Handle attachments and media files download
 3. Create Obsidian vault integration
-4. Add batch processing capabilities
-5. Implement progress tracking for large migrations
-6. Add configuration file support for custom options
+4. Add filtering and sorting options for database queries
+5. Implement advanced configuration file support
+6. Add support for database views and filters
+
+## Architecture Notes
+- **Service-oriented design**: Clean separation between page extraction, database extraction, and markdown conversion
+- **URL routing**: Intelligent detection of content type based on API responses
+- **Pagination handling**: Robust support for large databases with progress tracking
+- **Type safety**: Comprehensive TypeScript interfaces for all Notion data structures
+- **Error handling**: Graceful handling of permissions, API limits, and invalid URLs
+- **Extensibility**: Modular design allows easy addition of new services and converters
