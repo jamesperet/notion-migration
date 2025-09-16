@@ -1,0 +1,32 @@
+{
+  "output": {
+    "baseDir": "./vault",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "."
+      },
+      "images": {
+        "pattern": "{title}-{type}.{ext}",
+        "directory": "assets",
+        "naming": {
+          "icon": "{title}-icon.{ext}",
+          "cover": "{title}-cover.{ext}",
+          "block": "{title}-{index}.{ext}"
+        }
+      },
+      "files": {
+        "pattern": "{title}-{filename}",
+        "directory": "attachments"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "tags", "created"],
+    "custom": {
+      "type": "note",
+      "vault": "main",
+      "source": "notion"
+    }
+  }
+}

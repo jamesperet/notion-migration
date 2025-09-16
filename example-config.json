@@ -1,0 +1,34 @@
+{
+  "output": {
+    "baseDir": "./output",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "{database-name}"
+      },
+      "images": {
+        "pattern": "{type}.{ext}",
+        "directory": "images/{page-id}",
+        "naming": {
+          "icon": "icon.{ext}",
+          "cover": "cover.{ext}",
+          "block": "image-{index}.{ext}"
+        }
+      },
+      "files": {
+        "pattern": "{filename}",
+        "directory": "files/{page-id}"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "created", "modified", "tags"],
+    "custom": {
+      "status": "draft",
+      "author": "Migration Tool",
+      "vault": "obsidian"
+    },
+    "dateFormat": "YYYY-MM-DD",
+    "booleanFormat": "string"
+  }
+}

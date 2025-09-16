@@ -1,6 +1,7 @@
 import { MarkdownConverter, MarkdownConverterOptions } from '../services/markdown-converter';
 import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter } from '../cli/progress-reporter';
+import { Config } from '../types/config';
 
 export class ConverterFactory {
   private reporter: ProgressReporter;
@@ -9,11 +10,11 @@ export class ConverterFactory {
     this.reporter = reporter;
   }
 
-  createConverter(outputDir: string, options: CLIOptions): MarkdownConverter {
-    const converter = new MarkdownConverter();
+  createConverter(config: Config, options: CLIOptions): MarkdownConverter {
+    const converter = new MarkdownConverter(config);
 
     if (options.downloadImages) {
-      converter.setImageDownloader(outputDir, {
+      converter.setImageDownloader({
         skipExisting: options.skipExistingImages
       });
       this.reporter.reportDownloadStatus('images', true);
@@ -22,7 +23,9 @@ export class ConverterFactory {
     }
 
     if (options.downloadFiles) {
-      converter.setFileDownloader(outputDir, options.skipExistingFiles);
+      converter.setFileDownloader({
+        skipExisting: options.skipExistingFiles
+      });
       this.reporter.reportDownloadStatus('files', true);
     } else {
       this.reporter.reportDownloadStatus('files', false);
@@ -31,11 +34,10 @@ export class ConverterFactory {
     return converter;
   }
 
-  createConverterOptions(outputDir: string, options: CLIOptions): MarkdownConverterOptions {
+  createConverterOptions(options: CLIOptions): MarkdownConverterOptions {
     return {
       downloadImages: options.downloadImages,
       downloadFiles: options.downloadFiles,
-      outputDir: outputDir,
       skipExistingImages: options.skipExistingImages,
       skipExistingFiles: options.skipExistingFiles
     };

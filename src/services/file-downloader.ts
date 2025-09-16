@@ -3,56 +3,104 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { consola } from 'consola';
 import { NotionFile } from '../types/notion';
+import { Config, TemplateVariables } from '../types/config';
+import { TemplateEngine } from '../config/template-engine';
+
+export interface FileDownloadOptions {
+  config: Config;
+  skipExisting?: boolean;
+  timeout?: number;
+}
 
 export class FileDownloader {
-  private timeout: number = 30000; // 30 seconds
-  private skipExisting: boolean = false;
+  private readonly config: Config;
+  private readonly timeout: number;
+  private readonly skipExisting: boolean;
 
-  constructor(timeout?: number, skipExisting?: boolean) {
-    if (timeout) this.timeout = timeout;
-    if (skipExisting !== undefined) this.skipExisting = skipExisting;
+  constructor(options: FileDownloadOptions) {
+    this.config = options.config;
+    this.timeout = options.timeout ?? 30000; // 30 seconds
+    this.skipExisting = options.skipExisting ?? false;
   }
 
-  async downloadFiles(files: NotionFile[], outputDir: string, pageId: string): Promise<void> {
-    if (files.length === 0) return;
+  async downloadFiles(files: NotionFile[], pageId: string, pageTitle?: string): Promise<NotionFile[]> {
+    if (files.length === 0) return [];
 
-    const filesDir = path.join(outputDir, 'files', pageId);
-    await this.ensureDirectoryExists(filesDir);
+    const results: NotionFile[] = [];
 
     for (const file of files) {
       try {
-        const filePath = path.join(filesDir, file.filename);
-
-        // Update file object with local path (relative to output directory)
-        file.local_path = `files/${pageId}/${file.filename}`;
-
-        const success = await this.downloadFile(file.original_url, filePath, file.filename);
-
-        if (!success) {
-          consola.warn(`Failed to download: ${file.filename}`);
-          // Keep original URL if download fails
-          file.local_path = undefined;
-        }
+        const downloadedFile = await this.downloadFile(file, pageId, pageTitle);
+        results.push(downloadedFile);
       } catch (error) {
         consola.error(`Error downloading file ${file.filename}:`, error);
-        file.local_path = undefined;
+        results.push(file); // Return original file without local_path
       }
     }
+
+    return results;
   }
 
-  private async downloadFile(url: string, filePath: string, filename: string): Promise<boolean> {
+  async downloadFile(file: NotionFile, pageId: string, pageTitle?: string): Promise<NotionFile> {
     try {
+      // Prepare template variables
+      const variables: TemplateVariables = {
+        'page-id': pageId,
+        title: pageTitle,
+        filename: file.filename,
+        ext: this.getFileExtension(file.filename)
+      };
+
+      // Generate filename using template
+      const filename = TemplateEngine.processFilename(
+        this.config.output.structure.files.pattern,
+        variables
+      );
+
+      // Generate full path using template
+      const fullPath = TemplateEngine.getFullPath(
+        this.config.output.baseDir,
+        this.config.output.structure.files.directory,
+        this.config.output.structure.files.pattern,
+        variables
+      );
+
+      const localPath = path.resolve(fullPath);
+
+      // Ensure directory exists
+      await this.ensureDirectoryExists(path.dirname(localPath));
+
+      // Update file object with local path (relative to output directory)
+      const relativePath = this.getRelativePath(localPath);
+
       // Check if file already exists and skip if requested
       if (this.skipExisting) {
         try {
-          await fs.access(filePath);
+          await fs.access(localPath);
           consola.info(`File already exists, skipping: ${filename}`);
-          return true;
+          return { ...file, local_path: relativePath, filename };
         } catch (error) {
           // File doesn't exist, continue with download
         }
       }
 
+      const success = await this.downloadFileFromUrl(file.original_url, localPath, filename);
+
+      if (!success) {
+        consola.warn(`Failed to download: ${filename}`);
+        return file; // Return original file without local_path
+      }
+
+      return { ...file, local_path: relativePath, filename };
+
+    } catch (error) {
+      consola.error(`Error processing file ${file.filename}:`, error);
+      return file;
+    }
+  }
+
+  private async downloadFileFromUrl(url: string, filePath: string, filename: string): Promise<boolean> {
+    try {
       consola.info(`Downloading file: ${filename}`);
 
       const response = await axios.get(url, {
@@ -104,5 +152,16 @@ export class FileDownloader {
         throw error;
       }
     }
+  }
+
+  private getRelativePath(absolutePath: string): string {
+    // Convert to relative path from output directory
+    const baseDir = path.resolve(this.config.output.baseDir);
+    return path.relative(baseDir, absolutePath).replace(/\\/g, '/');
+  }
+
+  private getFileExtension(filename: string): string {
+    const extension = path.extname(filename);
+    return extension ? extension.slice(1) : ''; // Remove the dot
   }
 }

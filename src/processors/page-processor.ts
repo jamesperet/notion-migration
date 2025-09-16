@@ -5,6 +5,8 @@ import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter } from '../cli/progress-reporter';
 import { ConverterFactory } from './converter-factory';
 import { sanitizeFilename } from '../utils/file-utils';
+import { Config, TemplateVariables } from '../types/config';
+import { TemplateEngine } from '../config/template-engine';
 
 export interface PageProcessingResult {
   totalImages: number;
@@ -22,15 +24,35 @@ export class PageProcessor {
     this.converterFactory = new ConverterFactory(reporter);
   }
 
-  async processPage(page: NotionPage, outputDir: string, options: CLIOptions): Promise<PageProcessingResult> {
-    const converter = this.converterFactory.createConverter(outputDir, options);
-    const converterOptions = this.converterFactory.createConverterOptions(outputDir, options);
+  async processPage(
+    page: NotionPage,
+    config: Config,
+    options: CLIOptions,
+    databaseName?: string
+  ): Promise<PageProcessingResult> {
+    const converter = this.converterFactory.createConverter(config, options);
+    const converterOptions = this.converterFactory.createConverterOptions(options);
 
     const convertedResult = await converter.convertPageToMarkdown(page, undefined, converterOptions);
     const markdown = convertedResult.fullDocument;
 
-    const filename = sanitizeFilename(page.title) + '.md';
-    const filePath = join(outputDir, filename);
+    // Use template engine to generate file path
+    const variables: TemplateVariables = {
+      title: page.title,
+      'page-id': page.id,
+      'database-name': databaseName
+    };
+
+    const filePath = TemplateEngine.getFullPath(
+      config.output.baseDir,
+      config.output.structure.pages.directory,
+      config.output.structure.pages.pattern,
+      variables
+    );
+
+    // Ensure directory exists
+    const dir = join(filePath, '..');
+    await fs.mkdir(dir, { recursive: true });
 
     await fs.writeFile(filePath, markdown, 'utf-8');
 

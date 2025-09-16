@@ -40,6 +40,7 @@ npm run dev <notion-page-url> [options]
 - `--skip-images` - Skip downloading images for faster processing
 - `--skip-files` - Skip downloading files/attachments for faster processing
 - `--skip-existing` - Skip downloading files that already exist locally
+- `--config <path>` - Use custom configuration file (see Configuration System below)
 
 Examples:
 ```bash
@@ -188,6 +189,7 @@ output/
 - **Type safety** - Full TypeScript support with comprehensive interfaces
 - **Modular architecture** - Clean separation between services with processor-based orchestration
 - **Refactored CLI** - 79% reduction in main file size with focused, testable modules
+- **Configuration system** - Optional JSON configuration for custom output structure and frontmatter
 
 ### 📝 Supported Block Types
 - Headings (H1, H2, H3)
@@ -268,26 +270,297 @@ output/
         └── presentation.pptx
 ```
 
+## Configuration System
+
+### Overview
+
+The tool supports optional JSON configuration files that allow you to customize:
+- **Output structure** - File and directory organization with template variables
+- **Frontmatter generation** - Control which metadata is included and add custom fields
+- **Path patterns** - Flexible naming and organization using template variables
+
+**Key Benefits:**
+- ✅ **Optional** - Works without configuration (backward compatible)
+- ✅ **Template-based paths** - Flexible naming using variables like `{title}`, `{page-id}`, `{database-name}`
+- ✅ **Custom frontmatter** - Add predefined metadata to all pages
+- ✅ **Cross-platform** - Proper path handling for Windows/Mac/Linux
+- ✅ **Extensible** - Easy to add new template variables and options
+
+### Basic Usage
+
+```bash
+# Use custom configuration
+npm run dev <notion-url> --config my-config.json
+
+# Obsidian vault configuration
+npm run dev <notion-url> --config obsidian-config.json
+
+# Hugo blog configuration
+npm run dev <notion-url> --config hugo-config.json
+```
+
+### Configuration Schema
+
+```json
+{
+  "output": {
+    "baseDir": "./output",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "{database-name}"
+      },
+      "images": {
+        "pattern": "{type}.{ext}",
+        "directory": "images/{page-id}",
+        "naming": {
+          "icon": "icon.{ext}",
+          "cover": "cover.{ext}",
+          "block": "image-{index}.{ext}"
+        }
+      },
+      "files": {
+        "pattern": "{filename}",
+        "directory": "files/{page-id}"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "created", "modified", "tags"],
+    "custom": {
+      "status": "draft",
+      "author": "Migration Tool",
+      "vault": "obsidian"
+    },
+    "dateFormat": "YYYY-MM-DD",
+    "booleanFormat": "string"
+  }
+}
+```
+
+### Template Variables
+
+Available variables for path and filename patterns:
+
+- `{title}` - Sanitized page title
+- `{page-id}` - Notion page ID
+- `{database-name}` - Database title (for database pages)
+- `{type}` - Image type (icon, cover, block)
+- `{filename}` - Original filename
+- `{ext}` - File extension
+- `{index}` - Sequential number for duplicates
+- `{date}` - Current date or page creation date
+
+### Example Configurations
+
+#### Obsidian Vault Setup
+```json
+{
+  "output": {
+    "baseDir": "./vault",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "."
+      },
+      "images": {
+        "directory": "assets",
+        "naming": {
+          "icon": "{title}-icon.{ext}",
+          "cover": "{title}-cover.{ext}",
+          "block": "{title}-{index}.{ext}"
+        }
+      },
+      "files": {
+        "directory": "attachments",
+        "pattern": "{title}-{filename}"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "tags", "created"],
+    "custom": {
+      "type": "note",
+      "vault": "main",
+      "source": "notion"
+    }
+  }
+}
+```
+
+**Result Structure:**
+```
+vault/
+├── Page Title.md
+├── Another Page.md
+├── assets/
+│   ├── Page Title-icon.png
+│   ├── Page Title-cover.jpg
+│   └── Page Title-1.png
+└── attachments/
+    └── Page Title-document.pdf
+```
+
+#### Folder Per Page Setup
+```json
+{
+  "output": {
+    "baseDir": "./output",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "{title}"
+      },
+      "images": {
+        "directory": "{title}",
+        "naming": {
+          "icon": "icon.{ext}",
+          "cover": "cover.{ext}",
+          "block": "{index}.{ext}"
+        }
+      },
+      "files": {
+        "directory": "{title}",
+        "pattern": "{filename}"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "created"],
+    "custom": {
+      "folder": "{title}"
+    }
+  }
+}
+```
+
+**Result Structure:**
+```
+output/
+├── Page Title/
+│   ├── Page Title.md
+│   ├── icon.png
+│   ├── cover.jpg
+│   ├── 1.png
+│   └── document.pdf
+└── Another Page/
+    ├── Another Page.md
+    └── icon.png
+```
+
+#### Hugo Blog Setup
+```json
+{
+  "output": {
+    "baseDir": "./content",
+    "structure": {
+      "pages": {
+        "pattern": "index.md",
+        "directory": "posts/{title}"
+      },
+      "images": {
+        "directory": "posts/{title}/images",
+        "naming": {
+          "icon": "featured.{ext}",
+          "cover": "hero.{ext}",
+          "block": "img-{index}.{ext}"
+        }
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "created"],
+    "custom": {
+      "draft": false,
+      "type": "post",
+      "layout": "single"
+    },
+    "dateFormat": "YYYY-MM-DDTHH:mm:ssZ"
+  }
+}
+```
+
+### Frontmatter Configuration
+
+**Include Fields:**
+- `title` - Page title
+- `created` - Creation date
+- `modified` / `updated` - Last modified date
+- `tags` - Page tags
+- Any other Notion property name
+
+**Custom Fields:**
+Add any key-value pairs to be included in all pages.
+
+**Date Format:**
+- `YYYY-MM-DD` (default) - ISO date format
+- Custom formats can be added
+
+**Boolean Format:**
+- `string` - Convert booleans to strings ("true"/"false")
+- `boolean` - Keep as boolean values
+
+### Default Configuration
+
+When no configuration file is provided, the tool uses these defaults (backward compatible):
+
+```json
+{
+  "output": {
+    "baseDir": "./output",
+    "structure": {
+      "pages": {
+        "pattern": "{title}.md",
+        "directory": "{database-name}"
+      },
+      "images": {
+        "directory": "images/{page-id}",
+        "naming": {
+          "icon": "icon.{ext}",
+          "cover": "cover.{ext}",
+          "block": "image-{index}.{ext}"
+        }
+      },
+      "files": {
+        "directory": "files/{page-id}",
+        "pattern": "{filename}"
+      }
+    }
+  },
+  "frontmatter": {
+    "include": ["title", "created", "tags"],
+    "custom": {},
+    "dateFormat": "YYYY-MM-DD",
+    "booleanFormat": "string"
+  }
+}
+```
+
 ## Project Structure
 
 ```
 src/
 ├── types/
 │   ├── notion.ts          # Notion API interfaces (pages, databases, images)
-│   └── markdown.ts        # Markdown conversion types
+│   ├── markdown.ts        # Markdown conversion types
+│   └── config.ts          # Configuration interfaces and types
+├── config/
+│   ├── config-loader.ts   # Configuration loading and validation
+│   ├── template-engine.ts # Template variable processing
+│   └── default-config.ts  # Default configuration values
 ├── services/
 │   ├── notion-client.ts   # Main orchestrator & URL routing
 │   ├── notion-page.ts     # Page extraction service
 │   ├── notion-database.ts # Database extraction service
-│   ├── markdown-converter.ts # Main conversion service
-│   ├── image-downloader.ts # Image downloading service
-│   └── file-downloader.ts # File attachment downloading service
+│   ├── markdown-converter.ts # Main conversion service (config-aware)
+│   ├── image-downloader.ts # Image downloading service (config-aware)
+│   └── file-downloader.ts # File attachment downloading service (config-aware)
 ├── processors/
 │   ├── page-processor.ts  # Single page processing orchestration
 │   ├── database-processor.ts # Database batch processing orchestration
 │   └── converter-factory.ts # MarkdownConverter setup and configuration
 ├── cli/
-│   ├── argument-parser.ts # CLI argument parsing and validation
+│   ├── argument-parser.ts # CLI argument parsing and validation (with --config)
 │   └── progress-reporter.ts # Centralized progress reporting and statistics
 ├── utils/
 │   ├── metadata-extractor.ts # Property extraction
@@ -295,7 +568,7 @@ src/
 │   ├── image-manager.ts   # Image extraction and URL management
 │   ├── file-manager.ts    # File extraction and URL management
 │   └── file-utils.ts      # File system utilities (sanitize, ensure dirs)
-└── index.ts              # Slim CLI orchestrator (54 lines)
+└── index.ts              # Slim CLI orchestrator (54 lines, config-aware)
 ```
 
 ## Development

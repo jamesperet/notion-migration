@@ -1,5 +1,5 @@
 import { NotionImage, NotionBlock } from '../types/notion';
-import { ImageDownloader } from '../services/image-downloader';
+import path from 'path';
 
 export class ImageManager {
   private imageCounter: number = 0;
@@ -27,8 +27,8 @@ export class ImageManager {
     this.processedUrls.add(url);
     this.imageCounter++;
 
-    const filename = ImageDownloader.generateImageFilename(url, 'block', this.imageCounter);
-    const format = ImageDownloader.getImageFormat(url);
+    const format = this.getImageFormat(url);
+    const filename = this.generateImageFilename(url, 'block', this.imageCounter);
 
     return {
       id: block.id,
@@ -55,8 +55,8 @@ export class ImageManager {
       return null;
     }
 
-    const filename = ImageDownloader.generateImageFilename(url, 'icon');
-    const format = ImageDownloader.getImageFormat(url);
+    const format = this.getImageFormat(url);
+    const filename = this.generateImageFilename(url, 'icon');
 
     return {
       id: `${pageId}-icon`,
@@ -80,8 +80,8 @@ export class ImageManager {
       return null;
     }
 
-    const filename = ImageDownloader.generateImageFilename(url, 'cover');
-    const format = ImageDownloader.getImageFormat(url);
+    const format = this.getImageFormat(url);
+    const filename = this.generateImageFilename(url, 'cover');
 
     return {
       id: `${pageId}-cover`,
@@ -127,5 +127,39 @@ export class ImageManager {
   reset(): void {
     this.imageCounter = 0;
     this.processedUrls.clear();
+  }
+
+  private getImageFormat(url: string): string {
+    const urlPath = new URL(url).pathname;
+    const extension = path.extname(urlPath).toLowerCase();
+
+    switch (extension) {
+      case '.jpg':
+      case '.jpeg':
+        return 'jpg';
+      case '.png':
+        return 'png';
+      case '.gif':
+        return 'gif';
+      case '.svg':
+        return 'svg';
+      case '.webp':
+        return 'webp';
+      default:
+        return 'jpg'; // Default fallback
+    }
+  }
+
+  private generateImageFilename(url: string, type: 'icon' | 'cover' | 'block', index?: number): string {
+    const format = this.getImageFormat(url);
+
+    switch (type) {
+      case 'icon':
+        return `icon.${format}`;
+      case 'cover':
+        return `cover.${format}`;
+      case 'block':
+        return `image-${index || 1}.${format}`;
+    }
   }
 }

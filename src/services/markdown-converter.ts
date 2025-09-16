@@ -4,12 +4,12 @@ import { PageMetadata, MarkdownConversionOptions, ConvertedMarkdown } from '../t
 import { extractMetadata } from '../utils/metadata-extractor';
 import { convertBlocksToMarkdown } from '../utils/markdown-blocks';
 import { ImageDownloader, ImageDownloadOptions } from './image-downloader';
-import { FileDownloader } from './file-downloader';
+import { FileDownloader, FileDownloadOptions } from './file-downloader';
+import { Config } from '../types/config';
 
 export interface MarkdownConverterOptions {
   downloadImages?: boolean;
   downloadFiles?: boolean;
-  outputDir?: string;
   skipExistingImages?: boolean;
   skipExistingFiles?: boolean;
 }
@@ -23,17 +23,26 @@ export class MarkdownConverter {
 
   private imageDownloader?: ImageDownloader;
   private fileDownloader?: FileDownloader;
+  private config: Config;
 
-  setImageDownloader(outputDir: string, options?: Partial<ImageDownloadOptions>): void {
+  constructor(config: Config) {
+    this.config = config;
+  }
+
+  setImageDownloader(options?: { skipExisting?: boolean; timeout?: number }): void {
     this.imageDownloader = new ImageDownloader({
-      outputDir,
+      config: this.config,
       skipExisting: options?.skipExisting ?? true,
       timeout: options?.timeout ?? 30000
     });
   }
 
-  setFileDownloader(outputDir: string, skipExisting?: boolean): void {
-    this.fileDownloader = new FileDownloader(30000, skipExisting ?? true);
+  setFileDownloader(options?: { skipExisting?: boolean; timeout?: number }): void {
+    this.fileDownloader = new FileDownloader({
+      config: this.config,
+      skipExisting: options?.skipExisting ?? true,
+      timeout: options?.timeout ?? 30000
+    });
   }
 
   async convertPageToMarkdown(
@@ -49,7 +58,7 @@ export class MarkdownConverter {
 
     // Download images if requested
     if (converterOptions?.downloadImages && this.imageDownloader) {
-      processedImages = await this.imageDownloader.downloadImages(page.images, page.id);
+      processedImages = await this.imageDownloader.downloadImages(page.images, page.id, page.title);
 
       // Update page object with downloaded image paths
       processedPage.images = processedImages;
@@ -71,8 +80,8 @@ export class MarkdownConverter {
     }
 
     // Download files if requested
-    if (converterOptions?.downloadFiles && this.fileDownloader && converterOptions.outputDir) {
-      await this.fileDownloader.downloadFiles(processedFiles, converterOptions.outputDir, page.id);
+    if (converterOptions?.downloadFiles && this.fileDownloader) {
+      processedFiles = await this.fileDownloader.downloadFiles(processedFiles, page.id, page.title);
       processedPage.files = processedFiles;
     }
 
@@ -119,29 +128,76 @@ export class MarkdownConverter {
     options?: Partial<MarkdownConversionOptions>
   ): string {
     const finalOptions = { ...this.defaultOptions, ...options };
+    const frontmatterConfig = this.config.frontmatter;
 
-    const yamlData: Record<string, any> = {
-      title: metadata.title,
-    };
+    const yamlData: Record<string, any> = {};
 
-    if (finalOptions.includeTimestamps) {
-      yamlData.created = metadata.created;
-      yamlData.updated = metadata.updated;
-    }
+    // Add included fields from configuration
+    frontmatterConfig.include.forEach(field => {
+      switch (field) {
+        case 'title':
+          yamlData.title = metadata.title;
+          break;
+        case 'created':
+          if (metadata.created) {
+            yamlData.created = this.formatDate(metadata.created, frontmatterConfig.dateFormat);
+          }
+          break;
+        case 'modified':
+        case 'updated':
+          if (metadata.updated) {
+            yamlData.updated = this.formatDate(metadata.updated, frontmatterConfig.dateFormat);
+          }
+          break;
+        case 'tags':
+          if (metadata.tags) {
+            yamlData.tags = metadata.tags;
+          }
+          break;
+        default:
+          // Include any other metadata field that exists
+          if (metadata[field] !== undefined && metadata[field] !== null) {
+            let value = metadata[field];
 
+            // Format boolean values according to configuration
+            if (typeof value === 'boolean' && frontmatterConfig.booleanFormat === 'string') {
+              value = value.toString();
+            }
+
+            yamlData[field] = value;
+          }
+          break;
+      }
+    });
+
+    // Add custom fields from configuration
+    Object.entries(frontmatterConfig.custom).forEach(([key, value]) => {
+      yamlData[key] = value;
+    });
+
+    // Add remaining metadata fields not explicitly included
+    Object.keys(metadata).forEach(key => {
+      if (!frontmatterConfig.include.includes(key) &&
+          !Object.keys(frontmatterConfig.custom).includes(key) &&
+          !['id', 'url'].includes(key) &&
+          yamlData[key] === undefined) {
+        const value = metadata[key];
+        if (value !== null && value !== undefined) {
+          // Format boolean values according to configuration
+          if (typeof value === 'boolean' && frontmatterConfig.booleanFormat === 'string') {
+            yamlData[key] = value.toString();
+          } else {
+            yamlData[key] = value;
+          }
+        }
+      }
+    });
+
+    // Add notion url and id if timestamps are included (backward compatibility)
     if (finalOptions.includeNotionUrl) {
       yamlData.notion_url = metadata.url;
       yamlData.notion_id = metadata.id;
     }
-
-    Object.keys(metadata).forEach(key => {
-      if (!['title', 'id', 'url', 'created', 'updated'].includes(key)) {
-        const value = metadata[key];
-        if (value !== null && value !== undefined) {
-          yamlData[key] = value;
-        }
-      }
-    });
 
     const yamlString = yaml.dump(yamlData, {
       sortKeys: false,
@@ -149,6 +205,17 @@ export class MarkdownConverter {
     });
 
     return `---\n${yamlString}---`;
+  }
+
+  private formatDate(dateString: string, format?: string): string {
+    if (!format || format === 'YYYY-MM-DD') {
+      // Default format - just return the date part
+      return dateString.split('T')[0];
+    }
+
+    // For other formats, you could add date formatting logic here
+    // For now, return the original date string
+    return dateString;
   }
 
   convertBlocksToMarkdown(blocks: any[], images?: NotionImage[], files?: NotionFile[]): string {

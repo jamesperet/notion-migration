@@ -7,6 +7,8 @@ import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter, ProcessingStats } from '../cli/progress-reporter';
 import { ConverterFactory } from './converter-factory';
 import { sanitizeFilename, ensureDirectoryExists } from '../utils/file-utils';
+import { Config, TemplateVariables } from '../types/config';
+import { TemplateEngine } from '../config/template-engine';
 
 export class DatabaseProcessor {
   private reporter: ProgressReporter;
@@ -19,18 +21,15 @@ export class DatabaseProcessor {
 
   async processDatabasePages(
     database: NotionDatabase,
+    config: Config,
     options: CLIOptions,
-    outputDir: string,
     notionToken: string
   ): Promise<void> {
     const client = new Client({ auth: notionToken });
     const pageService = new NotionPageService(client);
 
-    const databaseDir = join(outputDir, sanitizeFilename(database.title));
-    await ensureDirectoryExists(databaseDir);
-
-    const converter = this.converterFactory.createConverter(databaseDir, options);
-    const converterOptions = this.converterFactory.createConverterOptions(databaseDir, options);
+    const converter = this.converterFactory.createConverter(config, options);
+    const converterOptions = this.converterFactory.createConverterOptions(options);
 
     const stats: ProcessingStats = {
       processedCount: 0,
@@ -50,8 +49,24 @@ export class DatabaseProcessor {
         const convertedResult = await converter.convertPageToMarkdown(fullPage, undefined, converterOptions);
         const markdown = convertedResult.fullDocument;
 
-        const filename = sanitizeFilename(fullPage.title) + '.md';
-        const filePath = join(databaseDir, filename);
+        // Use template engine to generate file path
+        const variables: TemplateVariables = {
+          title: fullPage.title,
+          'page-id': fullPage.id,
+          'database-name': database.title
+        };
+
+        const filePath = TemplateEngine.getFullPath(
+          config.output.baseDir,
+          config.output.structure.pages.directory,
+          config.output.structure.pages.pattern,
+          variables
+        );
+
+        // Ensure directory exists
+        const dir = join(filePath, '..');
+        await fs.mkdir(dir, { recursive: true });
+
         await fs.writeFile(filePath, markdown, 'utf-8');
 
         stats.processedCount++;
@@ -77,6 +92,6 @@ export class DatabaseProcessor {
       }
     }
 
-    this.reporter.reportBatchComplete(stats, database.title, databaseDir, options);
+    this.reporter.reportBatchComplete(stats, database.title, config.output.baseDir, options);
   }
 }
