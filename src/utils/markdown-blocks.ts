@@ -71,6 +71,18 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
       content = convertBookmark(block, linkTransformer, currentFilePath);
       break;
 
+    case 'child_page':
+      content = convertChildPage(block, linkTransformer, currentFilePath);
+      break;
+
+    case 'column_list':
+      content = convertColumnList(block, indentLevel, images, files, linkTransformer, currentFilePath);
+      break;
+
+    case 'column':
+      content = convertColumn(block, indentLevel, images, files, linkTransformer, currentFilePath);
+      break;
+
     case 'table':
       content = convertTable(block);
       break;
@@ -237,6 +249,42 @@ function convertBookmark(block: NotionBlock, linkTransformer?: LinkTransformer, 
 
 function convertTable(block: NotionBlock): string {
   return '| Table content not yet supported |\n|---|';
+}
+
+function convertChildPage(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
+  const title = block.content?.title || 'Untitled Page';
+
+  // Child pages should have a child_page_id that we can construct a URL from
+  const pageId = block.content?.child_page_id || block.id;
+
+  // Construct a Notion URL for the child page
+  const notionUrl = `https://notion.so/${pageId.replace(/-/g, '')}`;
+
+  if (linkTransformer) {
+    const result = linkTransformer.transformLink(title, notionUrl, currentFilePath);
+    return result.transformedLink;
+  }
+
+  // Fallback to simple markdown link
+  return `[${title}](${notionUrl})`;
+}
+
+function convertColumnList(block: NotionBlock, indentLevel: number, images: NotionImage[] = [], files: NotionFile[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
+  // Column lists contain columns - process the children but don't add extra formatting
+  if (block.children && block.children.length > 0) {
+    return convertBlocksToMarkdown(block.children, indentLevel, images, files, linkTransformer, currentFilePath);
+  }
+  return '';
+}
+
+function convertColumn(block: NotionBlock, indentLevel: number, images: NotionImage[] = [], files: NotionFile[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
+  // Columns contain regular content - process the children
+  if (block.children && block.children.length > 0) {
+    const content = convertBlocksToMarkdown(block.children, indentLevel, images, files, linkTransformer, currentFilePath);
+    // Add some visual separation between columns if desired
+    return content + '\n';
+  }
+  return '';
 }
 
 function convertUnsupported(block: NotionBlock): string {

@@ -34,4 +34,41 @@ describe('CLI Argument Parser', () => {
       parseArguments();
     }).toThrow('Process exit called with code 0');
   });
+
+  it('should parse single URL without --download-all-pages flag', async () => {
+    // Set up process.argv to simulate single URL mode
+    process.argv = ['node', 'index.ts', 'https://notion.so/test-page-123'];
+
+    const { parseArguments } = await import('../src/cli/argument-parser');
+    const result = parseArguments();
+
+    expect(result.url).toBe('https://notion.so/test-page-123');
+    expect(result.options.downloadAllPages).toBe(false);
+    expect(result.options.downloadImages).toBe(true);
+    expect(result.options.downloadFiles).toBe(true);
+  });
+
+  it('should parse single URL with --download-all-pages flag', async () => {
+    // Set up process.argv to simulate single URL mode with database flag
+    process.argv = ['node', 'index.ts', 'https://notion.so/test-database-123', '--download-all-pages'];
+
+    const { parseArguments } = await import('../src/cli/argument-parser');
+    const result = parseArguments();
+
+    expect(result.url).toBe('https://notion.so/test-database-123');
+    expect(result.options.downloadAllPages).toBe(true);
+  });
+
+  it('should parse URL with skip flags', async () => {
+    // Set up process.argv to simulate URL with skip flags
+    process.argv = ['node', 'index.ts', 'https://notion.so/test-page-123', '--skip-images', '--skip-files'];
+
+    const { parseArguments } = await import('../src/cli/argument-parser');
+    const result = parseArguments();
+
+    expect(result.url).toBe('https://notion.so/test-page-123');
+    expect(result.options.downloadImages).toBe(false);
+    expect(result.options.downloadFiles).toBe(false);
+    expect(result.options.downloadAllPages).toBe(false);
+  });
 });

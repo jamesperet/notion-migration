@@ -319,6 +319,8 @@ output/
 - **Missing Link Detection** - Automatically detects and reports unresolved links with context
 - **Link Override System** - Manual mapping for external references and missing pages
 - **Workflow-Specific Output** - Organized subfolder structure per workflow
+- **Cross-page content prevention** - Prevents accidental extraction of linked page content ✨
+- **Child page link conversion** - Converts child page blocks to proper links instead of embedded content ✨
 - **Complete page extraction** - Recursively fetches all blocks including nested children
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
 - **Database batch processing** - Download all pages from a database as markdown with single command
@@ -351,6 +353,8 @@ output/
 - Images and embeds
 - File attachments (PDFs, documents, etc.)
 - Bookmarks and links
+- **Child pages (converted to links)** ✨
+- **Column layouts** ✨
 - Dividers
 - Tables (basic support)
 

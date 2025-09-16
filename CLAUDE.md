@@ -341,13 +341,16 @@ tests/
 - ✅ **Link Override System**: Manual mapping for external references and missing pages
 - ✅ **Workflow-Specific Output**: Organized subfolder structure per workflow
 - ✅ **Cross-Workflow References**: Pages in one workflow can link to pages in another
+- ✅ **Cross-Page Content Prevention**: Prevents accidental extraction of linked page content (NEW!)
+- ✅ **Child Page Link Conversion**: Converts child_page blocks to proper links instead of embedded content (NEW!)
+- ✅ **Column Layout Support**: Proper handling of column_list and column blocks (NEW!)
 - ✅ Individual page extraction working
 - ✅ **Database extraction with full pagination support**
 - ✅ **Automatic URL type detection (page vs database)**
 - ✅ **Modular service architecture with clean separation**
 - ✅ **Refactored modular CLI architecture (79% reduction in main file size)**
 - ✅ **Automatic workflow mode detection** (config contains `globalConfig` and `workflows`)
-- ✅ Recursive block fetching
+- ✅ Recursive block fetching with cross-page protection
 - ✅ TypeScript type safety with comprehensive interfaces
 - ✅ Error handling and logging
 - ✅ Markdown conversion with YAML front matter and automatic H1 titles
@@ -700,6 +703,70 @@ Example missing-links.json:
 - **Memory Efficient**: Single global registry built once, reused across all workflows
 - **Performance Optimized**: Parallel processing where possible, efficient URL lookup
 - **Extensible Design**: Easy to add new workflow types and processing strategies
+
+## Cross-Page Content Prevention System (NEW!)
+
+### **Problem Solved**
+Previously, when processing pages that contained `child_page`, `synced_block`, or other cross-page reference blocks, the system would recursively fetch content from other pages, leading to:
+- Accidental extraction of hundreds of linked pages
+- Extremely large output files (2000+ lines instead of expected content)
+- Long processing times due to recursive page fetching
+- User confusion when expecting only one page but getting content from many
+
+### **Technical Solution**
+
+#### **Cross-Page Block Detection** (`src/services/notion-page.ts:144-184`)
+- Added `shouldProcessChildBlocks()` method to identify dangerous block types
+- **Blocked Types**: `child_page`, `synced_block`, `link_to_page`, `child_database`
+- **Safe Types**: `paragraph`, `heading_*`, `bulleted_list_item`, `toggle`, `callout`, etc.
+- **Conservative Approach**: Unknown block types are skipped by default with warnings
+
+#### **Child Page Link Conversion** (`src/utils/markdown-blocks.ts:254-270`)
+- Added `convertChildPage()` function to convert child_page blocks to proper links
+- Extracts page title and constructs Notion URL from `child_page_id`
+- Integrates with LinkTransformer for consistent link formatting (Obsidian, relative, etc.)
+- Falls back to simple markdown links when no transformer available
+
+#### **Column Layout Support** (`src/utils/markdown-blocks.ts:272-288`)
+- Added `convertColumnList()` and `convertColumn()` functions
+- Processes column children as normal content flow (markdown has no native columns)
+- Maintains content structure while preventing cross-page extraction
+
+### **Before vs After**
+
+**Before the fix:**
+```markdown
+<!-- Unsupported block type: column_list -->
+<!-- Unsupported block type: column -->
+<!-- Unsupported block type: child_page -->
+```
+
+**After the fix:**
+```markdown
+[Unity](https://notion.so/d2eaa3ffedbe43b98d50b45ee93bc4c1)
+[Netcode](https://notion.so/71bcc65b9fa540608630b5daf9aaf0aa)
+[ProcGen](https://notion.so/cbe2d4eee0f34b6785e30e1cc6db16a2)
+```
+
+### **Safety Mechanisms**
+- **Recursive Protection**: Prevents `getAllBlocks()` from fetching content from other pages
+- **Link Preservation**: Converts cross-page references to proper links instead of losing them
+- **Content Boundary Enforcement**: Only processes content that belongs to the requested page
+- **Comprehensive Logging**: Clear feedback about what blocks are being processed or skipped
+
+### **Integration with Link System**
+- Child page links are processed through the existing LinkTransformer system
+- Supports all link formats: Obsidian (`[[Page Title]]`), relative, absolute, custom
+- Works with link registries for cross-workflow references
+- Maintains backward compatibility with existing configurations
+
+### **Test Coverage**
+- Unit tests for cross-page block detection logic
+- Integration tests for child page link conversion
+- Comprehensive test coverage for column layout handling
+- Tests for error handling when pages are inaccessible
+
+This fix ensures users get exactly the content they expect: only the requested page content with proper links to referenced pages, not the content of every referenced page.
 
 ## Next Development Steps
 1. Create Obsidian vault integration with proper image and file linking

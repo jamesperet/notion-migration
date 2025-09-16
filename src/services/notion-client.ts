@@ -17,14 +17,19 @@ export class NotionClient {
 
   async extractFromUrl(url: string): Promise<NotionResult> {
     const id = this.extractIdFromUrl(url);
+    consola.info(`🔍 Analyzing Notion URL: ${url}`);
+    consola.info(`📝 Extracted ID: ${id}`);
 
     try {
+      consola.info('🔄 Attempting to extract as page...');
       return await this.pageService.extractPageFromUrl(url);
     } catch (error: any) {
       if (error.message && error.message.includes('is a database, not a page')) {
-        consola.info('URL detected as database, switching to database extraction');
+        consola.info('🔄 Page extraction failed - this is a database URL');
+        consola.info('🔄 Switching to database extraction...');
         return await this.databaseService.extractDatabaseFromUrl(url);
       }
+      consola.error('❌ Failed to extract content from URL');
       throw error;
     }
   }

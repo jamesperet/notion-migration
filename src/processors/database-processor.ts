@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { Client } from '@notionhq/client';
-import { NotionDatabase, NotionPage } from '../types/notion';
+import { NotionDatabase, NotionPage, NotionDatabasePage } from '../types/notion';
 import { NotionPageService } from '../services/notion-page';
 import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter, ProcessingStats } from '../cli/progress-reporter';
@@ -13,14 +13,20 @@ import { LinkRegistryBuilder } from '../services/link-registry';
 import { LinkTransformer } from '../services/link-transformer';
 import { LinkOverrideManager } from '../services/link-override-manager';
 import { LinkRegistry } from '../types/links';
+import { consola } from 'consola';
 
 export class DatabaseProcessor {
   private reporter: ProgressReporter;
   private converterFactory: ConverterFactory;
+  private pageService: NotionPageService;
 
   constructor(reporter?: ProgressReporter) {
     this.reporter = reporter || new ProgressReporter();
     this.converterFactory = new ConverterFactory(this.reporter);
+
+    // Create Notion client and page service for fetching full page content
+    const client = new Client({ auth: process.env.NOTION_TOKEN });
+    this.pageService = new NotionPageService(client);
   }
 
   async processDatabasePages(
@@ -64,8 +70,10 @@ export class DatabaseProcessor {
 
       for (const [index, databasePage] of database.pages.entries()) {
         try {
-          // Assume database.pages contains full NotionPage objects now
-          const fullPage = databasePage as NotionPage;
+          consola.info(`🔄 Extracting full content for page ${index + 1}/${database.pages.length}: ${databasePage.url}`);
+
+          // Extract the full page content from the database page URL
+          const fullPage = await this.pageService.extractPageFromUrl(databasePage.url);
 
           const variables: TemplateVariables = {
             title: fullPage.title,
@@ -83,6 +91,7 @@ export class DatabaseProcessor {
           pagesWithPaths.push({ page: fullPage, filePath });
 
         } catch (error) {
+          consola.error(`❌ Failed to extract page ${index + 1}/${database.pages.length}:`, error);
           this.reporter.reportPageProcessingError(index, database.pages.length, error);
           continue;
         }
@@ -90,21 +99,32 @@ export class DatabaseProcessor {
 
       effectiveLinkRegistry = registryBuilder.buildRegistry();
     } else {
-      // If link registry is provided, we still need to prepare the pages for processing
+      // If link registry is provided, we still need to extract full page content
       for (const [index, databasePage] of database.pages.entries()) {
-        const fullPage = databasePage as NotionPage;
-        const variables: TemplateVariables = {
-          title: fullPage.title,
-          'page-id': fullPage.id,
-          'database-name': database.title
-        };
+        try {
+          consola.info(`🔄 Extracting full content for page ${index + 1}/${database.pages.length}: ${databasePage.url}`);
 
-        const filename = TemplateEngine.processTemplate(
-          config.output.structure.pages.pattern,
-          variables
-        );
-        const filePath = join(outputDir, 'pages', filename);
-        pagesWithPaths.push({ page: fullPage, filePath });
+          // Extract the full page content from the database page URL
+          const fullPage = await this.pageService.extractPageFromUrl(databasePage.url);
+
+          const variables: TemplateVariables = {
+            title: fullPage.title,
+            'page-id': fullPage.id,
+            'database-name': database.title
+          };
+
+          const filename = TemplateEngine.processTemplate(
+            config.output.structure.pages.pattern,
+            variables
+          );
+          const filePath = join(outputDir, 'pages', filename);
+          pagesWithPaths.push({ page: fullPage, filePath });
+
+        } catch (error) {
+          consola.error(`❌ Failed to extract page ${index + 1}/${database.pages.length}:`, error);
+          this.reporter.reportPageProcessingError(index, database.pages.length, error);
+          continue;
+        }
       }
     }
 

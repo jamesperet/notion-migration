@@ -94,18 +94,33 @@ async function runSingleUrlMode(pageUrl: string, options: any, notionToken: stri
   await ensureDirectoryExists(config.output.baseDir);
 
   if ('blocks' in result) {
-    // Convert the old signature to new signature
+    // This is a single page
+    consola.info(`Processing single page: ${result.title}`);
     await pageProcessor.processPage(result, config.output.baseDir, config);
   } else {
+    // This is a database
+    consola.info(`📊 Detected database: "${result.title}" with ${result.pages.length} pages`);
+
+    if (!options.downloadAllPages) {
+      consola.warn('⚠️  Database detected but --download-all-pages flag not provided');
+      consola.info('🔍 This will only list the pages without downloading their content');
+      consola.info('💡 To download all pages as markdown files, run with: --download-all-pages');
+      consola.info('');
+    }
+
     reporter.reportDatabaseExtracted(result.title, result.pages.length);
 
     if (options.downloadAllPages) {
+      consola.info('🚀 Downloading all pages from database...');
       await databaseProcessor.processDatabasePages(result, config.output.baseDir, config);
     } else {
+      consola.info('📋 Listing database pages (content not downloaded):');
       reporter.reportDatabasePagesListed();
       result.pages.forEach((page, index) => {
         reporter.reportDatabasePage(index, page.id, page.url);
       });
+      consola.info('');
+      consola.info('💡 To download all these pages, re-run with: --download-all-pages');
     }
   }
 }

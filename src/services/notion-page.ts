@@ -92,7 +92,15 @@ export class NotionPageService {
         };
 
         if ('has_children' in block && block.has_children) {
-          processedBlock.children = await this.getAllBlocks(block.id);
+          // Check if this block type should have its children processed
+          const shouldProcessChildren = this.shouldProcessChildBlocks(block.type);
+
+          if (shouldProcessChildren) {
+            consola.info(`🔍 Processing child blocks for ${block.type} block: ${block.id}`);
+            processedBlock.children = await this.getAllBlocks(block.id);
+          } else {
+            consola.info(`⚠️ Skipping child blocks for ${block.type} block to prevent cross-page content extraction`);
+          }
         }
 
         blocks.push(processedBlock);
@@ -131,5 +139,47 @@ export class NotionPageService {
     if (!coverData) return undefined;
 
     return this.imageManager.createImageFromCover(coverData, pageId) || undefined;
+  }
+
+  private shouldProcessChildBlocks(blockType: string): boolean {
+    // Block types that should NOT have their children processed to prevent cross-page content extraction
+    const crossPageBlockTypes = [
+      'child_page',      // References to sub-pages
+      'link_to_page',    // Links to other pages
+      'synced_block',    // Synchronized blocks that may reference other pages
+      'child_database'   // Sub-databases
+    ];
+
+    // Block types that should have their children processed (normal nested content)
+    const safeBlockTypes = [
+      'paragraph',
+      'heading_1',
+      'heading_2',
+      'heading_3',
+      'bulleted_list_item',
+      'numbered_list_item',
+      'to_do',
+      'toggle',
+      'quote',
+      'callout',
+      'column_list',   // Column lists should process their column children
+      'column',        // Columns should process their content children
+      'table',
+      'table_row'
+    ];
+
+    // If it's a known cross-page block type, don't process children
+    if (crossPageBlockTypes.includes(blockType)) {
+      return false;
+    }
+
+    // If it's a known safe block type, process children
+    if (safeBlockTypes.includes(blockType)) {
+      return true;
+    }
+
+    // For unknown block types, be conservative and log a warning
+    consola.warn(`⚠️ Unknown block type with children: ${blockType}. Skipping children to be safe.`);
+    return false;
   }
 }
