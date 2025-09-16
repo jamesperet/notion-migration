@@ -6,14 +6,18 @@ notion-migration/
 ├── src/
 │   ├── types/
 │   │   ├── notion.ts              # TypeScript interfaces for Notion data (pages, databases, images & files)
-│   │   └── markdown.ts            # TypeScript interfaces for markdown conversion
+│   │   ├── markdown.ts            # TypeScript interfaces for markdown conversion
+│   │   ├── config.ts              # Configuration interfaces and types
+│   │   └── links.ts               # Link handling interfaces and types
 │   ├── services/
 │   │   ├── notion-client.ts       # Main orchestrator and URL routing service
 │   │   ├── notion-page.ts         # Page extraction service
 │   │   ├── notion-database.ts     # Database extraction service
-│   │   ├── markdown-converter.ts  # Main markdown conversion service
+│   │   ├── markdown-converter.ts  # Main markdown conversion service (link-aware)
 │   │   ├── image-downloader.ts    # Image downloading and management service
-│   │   └── file-downloader.ts     # File attachment downloading service
+│   │   ├── file-downloader.ts     # File attachment downloading service
+│   │   ├── link-registry.ts       # Link registry builder for internal link mapping
+│   │   └── link-transformer.ts    # Link transformation engine with configurable formats
 │   ├── processors/
 │   │   ├── page-processor.ts      # Single page processing orchestration
 │   │   ├── database-processor.ts  # Database batch processing orchestration
@@ -21,11 +25,16 @@ notion-migration/
 │   ├── cli/
 │   │   ├── argument-parser.ts     # CLI argument parsing and validation
 │   │   └── progress-reporter.ts   # Centralized progress reporting and statistics
+│   ├── config/
+│   │   ├── config-loader.ts       # Configuration loading and validation with link support
+│   │   ├── default-config.ts      # Default configuration including link settings
+│   │   └── template-engine.ts     # Template variable processing for paths
 │   ├── utils/
 │   │   ├── metadata-extractor.ts  # Extract metadata from Notion properties
-│   │   ├── markdown-blocks.ts     # Convert Notion blocks to markdown
+│   │   ├── markdown-blocks.ts     # Convert Notion blocks to markdown (link-aware)
 │   │   ├── image-manager.ts       # Image extraction and URL management
 │   │   ├── file-manager.ts        # File extraction and URL management
+│   │   ├── link-parser.ts         # Notion URL parsing and validation utilities
 │   │   └── file-utils.ts          # File system utilities (sanitize, ensure dirs)
 │   └── index.ts                   # Slim CLI orchestrator (54 lines)
 ├── output/                        # Generated markdown files directory
@@ -56,6 +65,20 @@ notion-migration/
 - **PageMetadata**: Structured metadata extracted from Notion pages
 - **MarkdownConversionOptions**: Configuration options for markdown conversion
 - **ConvertedMarkdown**: Result object containing front matter, content, and full document
+
+### `src/types/config.ts`
+- **Config**: Main configuration interface including output, frontmatter, and links
+- **OutputConfig**: File and directory structure configuration
+- **FrontmatterConfig**: YAML front matter generation settings
+- **LinkConfig**: Link transformation configuration (optional)
+- **TemplateVariables**: Available variables for path and filename templates
+
+### `src/types/links.ts`
+- **LinkRegistry**: Registry mapping Notion page IDs to page information
+- **PageLinkInfo**: Complete information about a page for link resolution
+- **LinkTransformResult**: Result of link transformation with metadata
+- **ParsedNotionUrl**: Structured representation of a parsed Notion URL
+- **LinkConfig**: Configuration for link transformation strategies and formats
 
 ### `src/services/notion-client.ts`
 - **NotionClient class**: Main orchestrator for URL routing and service coordination
@@ -112,6 +135,24 @@ notion-migration/
 - **getFileFormat()**: Detects file format from URL for proper file extensions
 - **generateFilename()**: Creates consistent filenames from URL, caption, or fallback names
 - Supports timeout configuration and existing file skip options
+
+### `src/services/link-registry.ts`
+- **LinkRegistryBuilder class**: Central registry builder for internal link mapping
+- **addPage()**: Registers a page with its output path for link resolution
+- **addDatabase()**: Registers a database with its output path
+- **buildRegistry()**: Creates immutable registry for link transformer
+- **findPageByUrl()**: Resolves Notion URL to page information
+- **findPageById()**: Direct page lookup by ID with normalization
+- Handles UUID normalization and duplicate detection
+
+### `src/services/link-transformer.ts`
+- **LinkTransformer class**: Configurable link transformation engine
+- **transformLink()**: Main transformation method with caching
+- **transformInternalLink()**: Converts internal Notion links based on format
+- **transformExternalLink()**: Handles external links based on configuration
+- **applyCustomPattern()**: Processes custom patterns with template variables
+- Supports all link formats: Obsidian, relative, absolute, custom, preserve
+- Handles missing links with configurable fallback strategies
 
 ### `src/utils/image-manager.ts`
 - **ImageManager class**: Central coordinator for image operations
@@ -185,6 +226,15 @@ notion-migration/
 - Eliminates code duplication between page and database processors
 - Centralized downloader configuration
 
+### `src/utils/link-parser.ts`
+- **NotionLinkParser class**: Robust Notion URL parsing and validation
+- **isNotionUrl()**: Detects Notion URLs across all formats
+- **extractPageId()**: Extracts page ID from various URL patterns
+- **parseNotionUrl()**: Complete URL parsing with workspace, page ID, and block ID
+- **extractWorkspace()**: Identifies workspace from URL when available
+- Supports all URL formats: notion.so, workspace.notion.site, with/without www
+- Handles UUID normalization and malformed URL graceful degradation
+
 ### `src/utils/file-utils.ts`
 - **ensureDirectoryExists()**: Creates directories recursively if they don't exist
 - **sanitizeFilename()**: Cleans filenames for cross-platform compatibility
@@ -244,6 +294,9 @@ Required in `.env`:
 - ✅ **Database batch processing with --download-all-pages flag**
 - ✅ **Centralized progress reporting and statistics tracking**
 - ✅ **Processor-based architecture with single responsibility modules**
+- ✅ **Complete link handling system with configurable transformations (Obsidian, relative, custom)**
+- ✅ **Two-pass link registry system for accurate internal link resolution**
+- ✅ **Configuration-based link transformation with backward compatibility**
 - 🚧 No Obsidian integration yet
 
 ## Image Handling Implementation Details
@@ -355,6 +408,93 @@ The file attachment handling system is now fully implemented with the following 
 - **Format Detection**: Automatic file extension based on URL/headers
 - **Filename Generation**: Smart filename creation from URLs, captions, or fallbacks
 
+## Link Handling Implementation Details
+
+### **Complete Link System Architecture**
+The link handling system transforms internal Notion links into configurable formats while preserving external links and handling edge cases gracefully.
+
+#### **Core Link Processing Flow**
+1. **Registry Building**: `LinkRegistryBuilder` creates a comprehensive registry of all pages/databases during first pass
+2. **URL Parsing**: `NotionLinkParser` identifies and extracts Notion URLs with robust pattern matching
+3. **Transformation**: `LinkTransformer` converts links based on configuration using the registry
+4. **Integration**: `MarkdownConverter` applies transformations during rich text processing
+5. **Two-Pass Processing**: Database processing builds registry first, then converts all pages with complete link context
+
+#### **Link Types Supported**
+- **Internal Page Links**: `https://notion.so/workspace/page-title-abc123` → `[[Page Title]]`
+- **Internal Database Links**: Database URLs mapped to database pages
+- **External Links**: Web URLs, email links, etc. (preserved as-is)
+- **Block Links**: Page links with fragments (extracts page ID, ignores fragment)
+- **Missing Links**: Configurable fallback strategies for unresolved internal links
+
+#### **URL Pattern Matching**
+Supports all Notion URL formats:
+- `https://www.notion.so/workspace/page-title-abc123`
+- `https://notion.so/workspace/page-title-abc123`
+- `https://www.notion.so/abc123def456` (direct ID)
+- `https://workspace.notion.site/page-title-abc123` (custom domains)
+
+#### **Link Transformation Formats**
+- **Obsidian**: `[[Page Title]]` - Clean wikilink format
+- **Relative**: `[Page Title](./page-title.md)` - Relative markdown links
+- **Absolute**: `[Page Title](/path/to/page-title.md)` - Absolute path links
+- **Custom**: User-defined pattern with template variables
+- **Preserve**: Keep original Notion URLs (backward compatibility)
+
+#### **Configuration Integration**
+```json
+{
+  "links": {
+    "strategy": "transform",           // preserve | transform | remove
+    "internal": {
+      "format": "obsidian",           // obsidian | relative | absolute | custom | preserve
+      "pattern": "[[{title}]]",       // Custom pattern for format=custom
+      "fallback": "preserve"          // preserve | remove | text-only
+    },
+    "external": { "preserve": true },
+    "missing": {
+      "strategy": "preserve",         // preserve | remove | text-only
+      "warnMissing": true            // Show warnings for missing links
+    }
+  }
+}
+```
+
+#### **Two-Pass Registry System**
+For database processing:
+1. **First Pass**: Extract all pages, compute output paths, build complete registry
+2. **Second Pass**: Convert pages to markdown with full link transformation context
+3. **Benefits**: Accurate internal link resolution, handles circular references, optimal performance
+
+#### **Template Variables for Custom Patterns**
+- `{title}` - Target page title
+- `{text}` - Original link text
+- `{id}` - Page ID
+- `{relative-path}` - Relative path from current file to target
+- `{absolute-path}` - Absolute path to target file
+- `{path}` - Same as absolute-path
+
+#### **Error Handling & Edge Cases**
+- **Missing Pages**: Configurable fallback (preserve URL, remove link, or text-only)
+- **Invalid URLs**: Graceful degradation with warnings
+- **Duplicate Titles**: Uses page ID as fallback identifier
+- **Malformed Links**: Preserves original with optional warnings
+- **Performance**: Registry caching and efficient URL lookup
+
+#### **CLI Integration**
+- Fully integrated with existing `--config` flag
+- Backward compatible (no configuration = preserve all links)
+- Real-time progress reporting during registry building
+- Validation of link configuration with helpful error messages
+
+### **Technical Implementation Notes**
+- **TypeScript**: Complete type safety with `LinkConfig`, `LinkRegistry`, `LinkTransformResult`
+- **Modular Design**: Separate parser, registry, transformer with clean interfaces
+- **Memory Efficient**: Registry built once, cached transformations for repeated links
+- **URL Normalization**: Handles various Notion URL formats and UUID variations
+- **Path Management**: Cross-platform path handling for relative link generation
+- **Extensible**: Easy to add new transformation formats and strategies
+
 ## Next Development Steps
 1. Create Obsidian vault integration with proper image and file linking
 2. Add filtering and sorting options for database queries
@@ -365,16 +505,19 @@ The file attachment handling system is now fully implemented with the following 
 7. Add progress bars for large download operations
 
 ## Architecture Notes
-- **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, image handling, and file handling
+- **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, image handling, file handling, and link transformation
 - **Processor-based architecture**: Dedicated processors for page and database operations with single responsibility
 - **CLI separation**: Clean separation between CLI concerns (argument parsing, progress reporting) and business logic
 - **Factory pattern**: ConverterFactory eliminates duplication and centralizes converter configuration
 - **URL routing**: Intelligent detection of content type based on API responses
 - **Pagination handling**: Robust support for large databases with progress tracking
 - **Asset management**: Comprehensive system for extracting, downloading, and organizing images and files
+- **Link handling**: Two-pass registry system for accurate internal link resolution and transformation
+- **Configuration system**: JSON-based configuration with validation and backward compatibility
 - **Type safety**: Comprehensive TypeScript interfaces for all Notion data structures
-- **Error handling**: Graceful handling of permissions, API limits, invalid URLs, and download failures
-- **Extensibility**: Modular design allows easy addition of new services and converters
-- **Path management**: Relative path conversion for portable markdown files
-- **Content fidelity**: Improved block conversion maintaining structure and improving readability
+- **Error handling**: Graceful handling of permissions, API limits, invalid URLs, download failures, and missing links
+- **Extensibility**: Modular design allows easy addition of new services, converters, and link formats
+- **Path management**: Relative path conversion for portable markdown files with cross-platform support
+- **Content fidelity**: Improved block conversion maintaining structure, improving readability, and preserving links
 - **Maintainability**: 79% reduction in main file size with focused, testable modules
+- **Performance**: Registry caching, efficient URL parsing, and parallel processing

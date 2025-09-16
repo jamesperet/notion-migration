@@ -1,55 +1,56 @@
 import { NotionBlock, NotionImage, NotionFile } from '../types/notion';
+import { LinkTransformer } from '../services/link-transformer';
 
-export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = []): string {
+export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   return blocks
-    .map(block => convertSingleBlock(block, indentLevel, images, files))
+    .map(block => convertSingleBlock(block, indentLevel, images, files, linkTransformer, currentFilePath))
     .filter(content => content.trim().length > 0)
     .join('\n\n');
 }
 
-function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = []): string {
+function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const indent = '  '.repeat(indentLevel);
   let content = '';
 
   switch (block.type) {
     case 'paragraph':
-      content = convertParagraph(block);
+      content = convertParagraph(block, linkTransformer, currentFilePath);
       break;
 
     case 'heading_1':
-      content = convertHeading(block, 1);
+      content = convertHeading(block, 1, linkTransformer, currentFilePath);
       break;
 
     case 'heading_2':
-      content = convertHeading(block, 2);
+      content = convertHeading(block, 2, linkTransformer, currentFilePath);
       break;
 
     case 'heading_3':
-      content = convertHeading(block, 3);
+      content = convertHeading(block, 3, linkTransformer, currentFilePath);
       break;
 
     case 'bulleted_list_item':
-      content = convertBulletedListItem(block, indentLevel);
+      content = convertBulletedListItem(block, indentLevel, linkTransformer, currentFilePath);
       break;
 
     case 'numbered_list_item':
-      content = convertNumberedListItem(block, indentLevel);
+      content = convertNumberedListItem(block, indentLevel, linkTransformer, currentFilePath);
       break;
 
     case 'to_do':
-      content = convertTodoItem(block, indentLevel);
+      content = convertTodoItem(block, indentLevel, linkTransformer, currentFilePath);
       break;
 
     case 'code':
-      content = convertCodeBlock(block);
+      content = convertCodeBlock(block, linkTransformer, currentFilePath);
       break;
 
     case 'quote':
-      content = convertQuote(block);
+      content = convertQuote(block, linkTransformer, currentFilePath);
       break;
 
     case 'callout':
-      content = convertCallout(block);
+      content = convertCallout(block, linkTransformer, currentFilePath);
       break;
 
     case 'divider':
@@ -57,17 +58,17 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
       break;
 
     case 'image':
-      content = convertImage(block, images);
+      content = convertImage(block, images, linkTransformer, currentFilePath);
       break;
 
     case 'embed':
     case 'video':
     case 'file':
-      content = convertEmbed(block, files);
+      content = convertEmbed(block, files, linkTransformer, currentFilePath);
       break;
 
     case 'bookmark':
-      content = convertBookmark(block);
+      content = convertBookmark(block, linkTransformer, currentFilePath);
       break;
 
     case 'table':
@@ -80,7 +81,7 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
   }
 
   if (block.children && block.children.length > 0) {
-    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1, images, files);
+    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1, images, files, linkTransformer, currentFilePath);
     if (childrenContent.trim()) {
       content += '\n\n' + childrenContent;
     }
@@ -89,53 +90,53 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
   return content;
 }
 
-function convertParagraph(block: NotionBlock): string {
-  return convertRichText(block.content?.rich_text || []);
+function convertParagraph(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
+  return convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
 }
 
-function convertHeading(block: NotionBlock, level: number): string {
+function convertHeading(block: NotionBlock, level: number, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const prefix = '#'.repeat(level);
-  const text = convertRichText(block.content?.rich_text || []);
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `${prefix} ${text}`;
 }
 
-function convertBulletedListItem(block: NotionBlock, indentLevel: number): string {
+function convertBulletedListItem(block: NotionBlock, indentLevel: number, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const indent = '  '.repeat(indentLevel);
-  const text = convertRichText(block.content?.rich_text || []);
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `${indent}- ${text}`;
 }
 
-function convertNumberedListItem(block: NotionBlock, indentLevel: number): string {
+function convertNumberedListItem(block: NotionBlock, indentLevel: number, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const indent = '  '.repeat(indentLevel);
-  const text = convertRichText(block.content?.rich_text || []);
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `${indent}1. ${text}`;
 }
 
-function convertTodoItem(block: NotionBlock, indentLevel: number): string {
+function convertTodoItem(block: NotionBlock, indentLevel: number, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const indent = '  '.repeat(indentLevel);
   const checked = block.content?.checked ? 'x' : ' ';
-  const text = convertRichText(block.content?.rich_text || []);
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `${indent}- [${checked}] ${text}`;
 }
 
-function convertCodeBlock(block: NotionBlock): string {
+function convertCodeBlock(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const language = block.content?.language || '';
-  const code = convertRichText(block.content?.rich_text || []);
+  const code = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `\`\`\`${language}\n${code}\n\`\`\``;
 }
 
-function convertQuote(block: NotionBlock): string {
-  const text = convertRichText(block.content?.rich_text || []);
+function convertQuote(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `> ${text}`;
 }
 
-function convertCallout(block: NotionBlock): string {
+function convertCallout(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const icon = block.content?.icon?.emoji || '💡';
-  const text = convertRichText(block.content?.rich_text || []);
+  const text = convertRichText(block.content?.rich_text || [], linkTransformer, currentFilePath);
   return `> ${icon} ${text}`;
 }
 
-function convertImage(block: NotionBlock, images: NotionImage[] = []): string {
+function convertImage(block: NotionBlock, images: NotionImage[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const imageData = block.content;
   let url = '';
   let caption = '';
@@ -147,7 +148,7 @@ function convertImage(block: NotionBlock, images: NotionImage[] = []): string {
   }
 
   if (imageData?.caption) {
-    caption = convertRichText(imageData.caption);
+    caption = convertRichText(imageData.caption, linkTransformer, currentFilePath);
   }
 
   // Find local path for this image
@@ -157,7 +158,7 @@ function convertImage(block: NotionBlock, images: NotionImage[] = []): string {
   return `![${caption}](${displayUrl})`;
 }
 
-function convertEmbed(block: NotionBlock, files: NotionFile[] = []): string {
+function convertEmbed(block: NotionBlock, files: NotionFile[] = [], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   let url = block.content?.url || block.content?.external?.url || '';
 
   if (block.content?.file?.url) {
@@ -171,7 +172,7 @@ function convertEmbed(block: NotionBlock, files: NotionFile[] = []): string {
   // Get caption if available
   let caption = '';
   if (block.content?.caption) {
-    caption = convertRichText(block.content.caption);
+    caption = convertRichText(block.content.caption, linkTransformer, currentFilePath);
   }
 
   // Use filename if no caption and we have a local file
@@ -191,7 +192,7 @@ function convertEmbed(block: NotionBlock, files: NotionFile[] = []): string {
   return `[${caption}](${displayUrl})`;
 }
 
-function convertBookmark(block: NotionBlock): string {
+function convertBookmark(block: NotionBlock, linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   const url = block.content?.url || '';
 
   // Try to get title from bookmark data
@@ -200,12 +201,12 @@ function convertBookmark(block: NotionBlock): string {
 
   // Look for the main title
   if (block.content?.title && block.content.title.length > 0) {
-    title = convertRichText(block.content.title);
+    title = convertRichText(block.content.title, linkTransformer, currentFilePath);
   }
 
   // Get the caption (user-entered description)
   if (block.content?.caption && block.content.caption.length > 0) {
-    caption = convertRichText(block.content.caption);
+    caption = convertRichText(block.content.caption, linkTransformer, currentFilePath);
   }
 
   // If no title found but have caption, use caption as both title and description
@@ -242,7 +243,7 @@ function convertUnsupported(block: NotionBlock): string {
   return `<!-- Unsupported block type: ${block.type} -->`;
 }
 
-function convertRichText(richTextArray: any[]): string {
+function convertRichText(richTextArray: any[], linkTransformer?: LinkTransformer, currentFilePath?: string): string {
   if (!Array.isArray(richTextArray)) return '';
 
   return richTextArray
@@ -264,7 +265,12 @@ function convertRichText(richTextArray: any[]): string {
         text = `\`${text}\``;
       }
       if (item.href) {
-        text = `[${text}](${item.href})`;
+        if (linkTransformer) {
+          const result = linkTransformer.transformLink(text, item.href, currentFilePath);
+          text = result.transformedLink;
+        } else {
+          text = `[${text}](${item.href})`;
+        }
       }
 
       return text;

@@ -6,6 +6,7 @@ import { convertBlocksToMarkdown } from '../utils/markdown-blocks';
 import { ImageDownloader, ImageDownloadOptions } from './image-downloader';
 import { FileDownloader, FileDownloadOptions } from './file-downloader';
 import { Config } from '../types/config';
+import { LinkTransformer } from './link-transformer';
 
 export interface MarkdownConverterOptions {
   downloadImages?: boolean;
@@ -23,6 +24,7 @@ export class MarkdownConverter {
 
   private imageDownloader?: ImageDownloader;
   private fileDownloader?: FileDownloader;
+  private linkTransformer?: LinkTransformer;
   private config: Config;
 
   constructor(config: Config) {
@@ -45,12 +47,16 @@ export class MarkdownConverter {
     });
   }
 
+  setLinkTransformer(linkTransformer: LinkTransformer): void {
+    this.linkTransformer = linkTransformer;
+  }
+
   async convertPageToMarkdown(
     page: NotionPage,
-    options?: Partial<MarkdownConversionOptions>,
+    currentFilePath?: string,
     converterOptions?: MarkdownConverterOptions
   ): Promise<ConvertedMarkdown> {
-    const finalOptions = { ...this.defaultOptions, ...options };
+    const finalOptions = { ...this.defaultOptions };
 
     let processedImages = page.images;
     let processedFiles = page.files;
@@ -87,7 +93,7 @@ export class MarkdownConverter {
 
     const metadata = this.extractMetadata(processedPage, finalOptions, processedImages);
     const frontMatter = this.generateYamlFrontMatter(metadata, finalOptions);
-    const blocksContent = this.convertBlocksToMarkdown(processedPage.blocks, processedImages, processedFiles);
+    const blocksContent = this.convertBlocksToMarkdown(processedPage.blocks, processedImages, processedFiles, currentFilePath);
 
     // Add page title as H1 if content doesn't start with a heading
     const titleHeading = `# ${processedPage.title.trim()}`;
@@ -218,16 +224,16 @@ export class MarkdownConverter {
     return dateString;
   }
 
-  convertBlocksToMarkdown(blocks: any[], images?: NotionImage[], files?: NotionFile[]): string {
-    return convertBlocksToMarkdown(blocks, 0, images, files);
+  convertBlocksToMarkdown(blocks: any[], images?: NotionImage[], files?: NotionFile[], currentFilePath?: string): string {
+    return convertBlocksToMarkdown(blocks, 0, images, files, this.linkTransformer, currentFilePath);
   }
 
   async convertPageToMarkdownString(
     page: NotionPage,
-    options?: Partial<MarkdownConversionOptions>,
+    currentFilePath?: string,
     converterOptions?: MarkdownConverterOptions
   ): Promise<string> {
-    const result = await this.convertPageToMarkdown(page, options, converterOptions);
+    const result = await this.convertPageToMarkdown(page, currentFilePath, converterOptions);
     return result.fullDocument;
   }
 }

@@ -28,6 +28,20 @@ export const DEFAULT_CONFIG: Config = {
     custom: {},
     dateFormat: 'YYYY-MM-DD',
     booleanFormat: 'string'
+  },
+  links: {
+    strategy: 'preserve',
+    internal: {
+      format: 'preserve',
+      fallback: 'preserve'
+    },
+    external: {
+      preserve: true
+    },
+    missing: {
+      strategy: 'preserve',
+      warnMissing: false
+    }
   }
 };
 

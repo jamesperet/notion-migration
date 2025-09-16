@@ -1,6 +1,9 @@
+import { LinkConfig } from './links';
+
 export interface Config {
   output: OutputConfig;
   frontmatter: FrontmatterConfig;
+  links?: LinkConfig;
 }
 
 export interface OutputConfig {

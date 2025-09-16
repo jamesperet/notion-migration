@@ -7,6 +7,8 @@ import { ConverterFactory } from './converter-factory';
 import { sanitizeFilename } from '../utils/file-utils';
 import { Config, TemplateVariables } from '../types/config';
 import { TemplateEngine } from '../config/template-engine';
+import { LinkRegistryBuilder } from '../services/link-registry';
+import { LinkTransformer } from '../services/link-transformer';
 
 export interface PageProcessingResult {
   totalImages: number;
@@ -30,13 +32,10 @@ export class PageProcessor {
     options: CLIOptions,
     databaseName?: string
   ): Promise<PageProcessingResult> {
-    const converter = this.converterFactory.createConverter(config, options);
-    const converterOptions = this.converterFactory.createConverterOptions(options);
+    // Build link registry for this single page
+    const registryBuilder = new LinkRegistryBuilder();
 
-    const convertedResult = await converter.convertPageToMarkdown(page, undefined, converterOptions);
-    const markdown = convertedResult.fullDocument;
-
-    // Use template engine to generate file path
+    // Calculate the output path first for registry
     const variables: TemplateVariables = {
       title: page.title,
       'page-id': page.id,
@@ -49,6 +48,21 @@ export class PageProcessor {
       config.output.structure.pages.pattern,
       variables
     );
+
+    registryBuilder.addPage(page, filePath, databaseName);
+    const linkRegistry = registryBuilder.buildRegistry();
+
+    // Create link transformer if link configuration exists
+    let linkTransformer: LinkTransformer | undefined;
+    if (config.links && config.links.strategy !== 'preserve') {
+      linkTransformer = new LinkTransformer(linkRegistry, config.links);
+    }
+
+    const converter = this.converterFactory.createConverter(config, options, linkTransformer);
+    const converterOptions = this.converterFactory.createConverterOptions(options);
+
+    const convertedResult = await converter.convertPageToMarkdown(page, filePath, converterOptions);
+    const markdown = convertedResult.fullDocument;
 
     // Ensure directory exists
     const dir = join(filePath, '..');

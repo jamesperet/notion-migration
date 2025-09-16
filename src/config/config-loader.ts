@@ -72,6 +72,21 @@ export class ConfigLoader {
         custom: { ...DEFAULT_CONFIG.frontmatter.custom, ...userConfig.frontmatter?.custom },
         dateFormat: userConfig.frontmatter?.dateFormat ?? DEFAULT_CONFIG.frontmatter.dateFormat,
         booleanFormat: userConfig.frontmatter?.booleanFormat ?? DEFAULT_CONFIG.frontmatter.booleanFormat
+      },
+      links: {
+        strategy: userConfig.links?.strategy ?? DEFAULT_CONFIG.links?.strategy ?? 'preserve',
+        internal: {
+          format: userConfig.links?.internal?.format ?? DEFAULT_CONFIG.links?.internal?.format ?? 'preserve',
+          pattern: userConfig.links?.internal?.pattern ?? DEFAULT_CONFIG.links?.internal?.pattern,
+          fallback: userConfig.links?.internal?.fallback ?? DEFAULT_CONFIG.links?.internal?.fallback ?? 'preserve'
+        },
+        external: {
+          preserve: userConfig.links?.external?.preserve ?? DEFAULT_CONFIG.links?.external?.preserve ?? true
+        },
+        missing: {
+          strategy: userConfig.links?.missing?.strategy ?? DEFAULT_CONFIG.links?.missing?.strategy ?? 'preserve',
+          warnMissing: userConfig.links?.missing?.warnMissing ?? DEFAULT_CONFIG.links?.missing?.warnMissing ?? false
+        }
       }
     };
 
@@ -127,6 +142,35 @@ export class ConfigLoader {
         throw new Error(`Configuration ${name} cannot be empty`);
       }
     }
+
+    // Validate links configuration
+    if (config.links) {
+      const validStrategies = ['preserve', 'transform', 'remove'];
+      if (!validStrategies.includes(config.links.strategy)) {
+        throw new Error(`Invalid links strategy: ${config.links.strategy}. Must be one of: ${validStrategies.join(', ')}`);
+      }
+
+      const validFormats = ['obsidian', 'relative', 'absolute', 'custom', 'preserve'];
+      if (!validFormats.includes(config.links.internal.format)) {
+        throw new Error(`Invalid links internal format: ${config.links.internal.format}. Must be one of: ${validFormats.join(', ')}`);
+      }
+
+      const validFallbacks = ['preserve', 'remove', 'text-only'];
+      if (!validFallbacks.includes(config.links.internal.fallback)) {
+        throw new Error(`Invalid links internal fallback: ${config.links.internal.fallback}. Must be one of: ${validFallbacks.join(', ')}`);
+      }
+
+      if (config.links.internal.format === 'custom' && !config.links.internal.pattern) {
+        throw new Error('Custom link format requires a pattern to be specified');
+      }
+
+      if (config.links.missing) {
+        const validMissingStrategies = ['preserve', 'remove', 'text-only'];
+        if (!validMissingStrategies.includes(config.links.missing.strategy)) {
+          throw new Error(`Invalid links missing strategy: ${config.links.missing.strategy}. Must be one of: ${validMissingStrategies.join(', ')}`);
+        }
+      }
+    }
   }
 
   /**
@@ -165,6 +209,21 @@ export class ConfigLoader {
         },
         dateFormat: 'YYYY-MM-DD',
         booleanFormat: 'string'
+      },
+      links: {
+        strategy: 'transform',
+        internal: {
+          format: 'obsidian',
+          pattern: '[[{title}]]',
+          fallback: 'preserve'
+        },
+        external: {
+          preserve: true
+        },
+        missing: {
+          strategy: 'preserve',
+          warnMissing: true
+        }
       }
     };
 

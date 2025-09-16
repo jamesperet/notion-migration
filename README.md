@@ -190,6 +190,7 @@ output/
 - **Modular architecture** - Clean separation between services with processor-based orchestration
 - **Refactored CLI** - 79% reduction in main file size with focused, testable modules
 - **Configuration system** - Optional JSON configuration for custom output structure and frontmatter
+- **Link handling system** - Transform internal Notion links to various formats (Obsidian, relative, custom)
 
 ### 📝 Supported Block Types
 - Headings (H1, H2, H3)
@@ -334,6 +335,112 @@ npm run dev <notion-url> --config hugo-config.json
     },
     "dateFormat": "YYYY-MM-DD",
     "booleanFormat": "string"
+  },
+  "links": {
+    "strategy": "transform",
+    "internal": {
+      "format": "obsidian",
+      "pattern": "[[{title}]]",
+      "fallback": "preserve"
+    },
+    "external": {
+      "preserve": true
+    },
+    "missing": {
+      "strategy": "preserve",
+      "warnMissing": true
+    }
+  }
+}
+```
+
+### Link Handling System
+
+The link handling system transforms internal Notion links into your preferred format while preserving external links. This is especially useful for migrating to systems like Obsidian, or creating relative links for static sites.
+
+#### Link Configuration
+
+```json
+{
+  "links": {
+    "strategy": "transform",      // "preserve" | "transform" | "remove"
+    "internal": {
+      "format": "obsidian",       // "obsidian" | "relative" | "absolute" | "custom" | "preserve"
+      "pattern": "[[{title}]]",   // Custom pattern for "custom" format
+      "fallback": "preserve"      // "preserve" | "remove" | "text-only"
+    },
+    "external": {
+      "preserve": true            // Keep external links as-is
+    },
+    "missing": {
+      "strategy": "preserve",     // What to do with missing internal links
+      "warnMissing": true         // Show warnings for missing links
+    }
+  }
+}
+```
+
+#### Link Transformation Examples
+
+**Before (Notion):**
+```markdown
+Check out [My Other Page](https://notion.so/workspace/my-other-page-abc123) for more details.
+Visit [Google](https://google.com) for search.
+```
+
+**After (Obsidian format):**
+```markdown
+Check out [[My Other Page]] for more details.
+Visit [Google](https://google.com) for search.
+```
+
+**After (Relative format):**
+```markdown
+Check out [My Other Page](./my-other-page.md) for more details.
+Visit [Google](https://google.com) for search.
+```
+
+#### Link Format Options
+
+- **`obsidian`** - Converts to `[[Page Title]]` format
+- **`relative`** - Creates relative markdown links `[Page Title](./page-title.md)`
+- **`absolute`** - Uses absolute paths `[Page Title](/path/to/page-title.md)`
+- **`custom`** - Uses your custom pattern with variables
+- **`preserve`** - Keeps original Notion URLs
+
+#### Custom Link Patterns
+
+For custom formats, use these variables in your pattern:
+
+- `{title}` - Page title
+- `{text}` - Link text (may differ from title)
+- `{id}` - Page ID
+- `{relative-path}` - Relative path to target file
+- `{absolute-path}` - Absolute path to target file
+- `{path}` - Same as absolute-path
+
+**Hugo shortcode example:**
+```json
+{
+  "internal": {
+    "format": "custom",
+    "pattern": "[{title}]({{< relref \"{relative-path}\" >}})"
+  }
+}
+```
+
+**Result:** `[Page Title]({{< relref "posts/page-title.md" >}})`
+
+#### Default Link Behavior
+
+Without configuration, all links are preserved as-is (backward compatible):
+
+```json
+{
+  "links": {
+    "strategy": "preserve",
+    "internal": { "format": "preserve", "fallback": "preserve" },
+    "external": { "preserve": true }
   }
 }
 ```
@@ -532,6 +639,16 @@ When no configuration file is provided, the tool uses these defaults (backward c
     "custom": {},
     "dateFormat": "YYYY-MM-DD",
     "booleanFormat": "string"
+  },
+  "links": {
+    "strategy": "preserve",
+    "internal": {
+      "format": "preserve",
+      "fallback": "preserve"
+    },
+    "external": {
+      "preserve": true
+    }
   }
 }
 ```
@@ -543,7 +660,8 @@ src/
 ├── types/
 │   ├── notion.ts          # Notion API interfaces (pages, databases, images)
 │   ├── markdown.ts        # Markdown conversion types
-│   └── config.ts          # Configuration interfaces and types
+│   ├── config.ts          # Configuration interfaces and types
+│   └── links.ts           # Link handling interfaces and types
 ├── config/
 │   ├── config-loader.ts   # Configuration loading and validation
 │   ├── template-engine.ts # Template variable processing
@@ -554,7 +672,9 @@ src/
 │   ├── notion-database.ts # Database extraction service
 │   ├── markdown-converter.ts # Main conversion service (config-aware)
 │   ├── image-downloader.ts # Image downloading service (config-aware)
-│   └── file-downloader.ts # File attachment downloading service (config-aware)
+│   ├── file-downloader.ts # File attachment downloading service (config-aware)
+│   ├── link-registry.ts   # Link registry builder for internal link mapping
+│   └── link-transformer.ts # Link transformation engine
 ├── processors/
 │   ├── page-processor.ts  # Single page processing orchestration
 │   ├── database-processor.ts # Database batch processing orchestration
@@ -564,9 +684,10 @@ src/
 │   └── progress-reporter.ts # Centralized progress reporting and statistics
 ├── utils/
 │   ├── metadata-extractor.ts # Property extraction
-│   ├── markdown-blocks.ts # Block conversion utilities
+│   ├── markdown-blocks.ts # Block conversion utilities (link-aware)
 │   ├── image-manager.ts   # Image extraction and URL management
 │   ├── file-manager.ts    # File extraction and URL management
+│   ├── link-parser.ts     # Notion URL parsing and validation
 │   └── file-utils.ts      # File system utilities (sanitize, ensure dirs)
 └── index.ts              # Slim CLI orchestrator (54 lines, config-aware)
 ```

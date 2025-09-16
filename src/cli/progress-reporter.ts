@@ -93,4 +93,8 @@ export class ProgressReporter {
       consola.info(`${type.charAt(0).toUpperCase() + type.slice(1)} downloading disabled`);
     }
   }
+
+  reportProcessing(message: string): void {
+    consola.info(message);
+  }
 }

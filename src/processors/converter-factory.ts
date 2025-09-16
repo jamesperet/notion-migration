@@ -2,6 +2,7 @@ import { MarkdownConverter, MarkdownConverterOptions } from '../services/markdow
 import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter } from '../cli/progress-reporter';
 import { Config } from '../types/config';
+import { LinkTransformer } from '../services/link-transformer';
 
 export class ConverterFactory {
   private reporter: ProgressReporter;
@@ -10,8 +11,12 @@ export class ConverterFactory {
     this.reporter = reporter;
   }
 
-  createConverter(config: Config, options: CLIOptions): MarkdownConverter {
+  createConverter(config: Config, options: CLIOptions, linkTransformer?: LinkTransformer): MarkdownConverter {
     const converter = new MarkdownConverter(config);
+
+    if (linkTransformer) {
+      converter.setLinkTransformer(linkTransformer);
+    }
 
     if (options.downloadImages) {
       converter.setImageDownloader({
