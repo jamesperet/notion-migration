@@ -230,4 +230,32 @@ export class ConfigLoader {
     fs.writeFileSync(outputPath, JSON.stringify(sampleConfig, null, 2));
     console.log(`Sample configuration created at: ${outputPath}`);
   }
+
+  /**
+   * Load configuration from file
+   */
+  async loadFromFile(configPath: string): Promise<Config> {
+    return ConfigLoader.loadConfig(configPath);
+  }
+
+  /**
+   * Get default configuration
+   */
+  getDefaultConfig(): Config {
+    return DEFAULT_CONFIG;
+  }
+
+  /**
+   * Load workflow configuration from file
+   */
+  async loadWorkflowFromFile(configPath: string): Promise<any> {
+    const absolutePath = path.resolve(configPath);
+
+    if (!fs.existsSync(absolutePath)) {
+      throw new Error(`Configuration file not found: ${configPath}`);
+    }
+
+    const configContent = fs.readFileSync(absolutePath, 'utf-8');
+    return JSON.parse(configContent);
+  }
 }

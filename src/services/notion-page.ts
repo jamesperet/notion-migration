@@ -1,5 +1,4 @@
 import { Client } from '@notionhq/client';
-import { consola } from 'consola';
 import { NotionPage, NotionBlock, NotionImage, NotionFile } from '../types/notion';
 import { ImageManager } from '../utils/image-manager';
 import { FileManager } from '../utils/file-manager';
@@ -15,7 +14,6 @@ export class NotionPageService {
 
   async extractPageFromUrl(url: string): Promise<NotionPage> {
     const pageId = this.extractPageIdFromUrl(url);
-    consola.info(`Extracting page: ${pageId}`);
 
     // Reset managers for new page
     this.imageManager.reset();
@@ -60,7 +58,6 @@ export class NotionPageService {
     };
 
 
-    consola.success(`Extracted page: ${page.title} (${allImages.length} images, ${blockFiles.length} files found)`);
     return page;
   }
 
@@ -96,10 +93,7 @@ export class NotionPageService {
           const shouldProcessChildren = this.shouldProcessChildBlocks(block.type);
 
           if (shouldProcessChildren) {
-            consola.info(`🔍 Processing child blocks for ${block.type} block: ${block.id}`);
             processedBlock.children = await this.getAllBlocks(block.id);
-          } else {
-            consola.info(`⚠️ Skipping child blocks for ${block.type} block to prevent cross-page content extraction`);
           }
         }
 
@@ -178,8 +172,7 @@ export class NotionPageService {
       return true;
     }
 
-    // For unknown block types, be conservative and log a warning
-    consola.warn(`⚠️ Unknown block type with children: ${blockType}. Skipping children to be safe.`);
+    // For unknown block types, be conservative
     return false;
   }
 }

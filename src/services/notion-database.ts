@@ -1,5 +1,4 @@
 import { Client } from '@notionhq/client';
-import { consola } from 'consola';
 import { NotionDatabase, NotionDatabasePage } from '../types/notion';
 
 export class NotionDatabaseService {
@@ -7,7 +6,6 @@ export class NotionDatabaseService {
 
   async extractDatabaseFromUrl(url: string): Promise<NotionDatabase> {
     const databaseId = this.extractDatabaseIdFromUrl(url);
-    consola.info(`Extracting database: ${databaseId}`);
 
     try {
       // First, try to retrieve the database to check permissions
@@ -39,7 +37,7 @@ export class NotionDatabaseService {
         startCursor = (queryResponse as any).next_cursor;
 
         if (hasMore) {
-          consola.info(`Fetched ${allPages.length} pages so far...`);
+          // Fetching pages silently
         }
       }
 
@@ -61,7 +59,7 @@ export class NotionDatabaseService {
         pages: pages
       };
 
-      consola.success(`Extracted database: ${database.title} (${pages.length} pages)`);
+      // Database extracted silently
       return database;
     } catch (error: any) {
       if (error.message && error.message.includes('Make sure the relevant pages and databases are shared with your integration')) {

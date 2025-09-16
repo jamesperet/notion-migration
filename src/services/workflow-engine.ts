@@ -5,10 +5,13 @@ import { LinkOverrideManager } from './link-override-manager';
 import { PageProcessor } from '../processors/page-processor';
 import { DatabaseProcessor } from '../processors/database-processor';
 import { ProgressReporter } from '../cli/progress-reporter';
+import { Logger } from '../cli/logger';
 import { NotionPage, NotionDatabase } from '../types/notion';
 import { LinkRegistry } from '../types/links';
 import path from 'path';
 import fs from 'fs/promises';
+import chalk from 'chalk';
+import figures from 'figures';
 
 export interface WorkflowProcessingResult {
   workflowName: string;
@@ -34,6 +37,7 @@ export class WorkflowEngine {
   private linkRegistryBuilder: LinkRegistryBuilder;
   private linkOverrideManager: LinkOverrideManager;
   private progressReporter: ProgressReporter;
+  private logger: Logger;
   private missingLinks: Map<string, MissingLink> = new Map();
 
   constructor(config: WorkflowConfig) {
@@ -43,51 +47,76 @@ export class WorkflowEngine {
     this.linkRegistryBuilder = new LinkRegistryBuilder();
     this.linkOverrideManager = new LinkOverrideManager(config.globalConfig.linkOverrides || {});
     this.progressReporter = new ProgressReporter();
+    this.logger = new Logger();
   }
 
   async processAllWorkflows(): Promise<WorkflowProcessingResult[]> {
-    console.log(`Starting processing of ${this.workflows.length} workflows...`);
+    // Phase 1: Registry Building
+    this.logger.info(chalk.blue('Phase 1: Building Global Link Registry'));
+    const registrySpinner = 'registry-building';
+    this.logger.createSpinner(registrySpinner, 'Scanning all workflows...');
 
-    // Pass 1: Build global link registry
-    await this.buildGlobalLinkRegistry();
+    try {
+      await this.buildGlobalLinkRegistry((workflowName, pageCount) => {
+        this.logger.updateSpinner(registrySpinner,
+          `Scanning ${workflowName}... (${pageCount} pages found)`);
+      });
 
-    // Pass 2: Process all workflows with full link context
+      const registry = this.linkRegistryBuilder.buildRegistry();
+      this.logger.succeedSpinner(registrySpinner,
+        `Registry built: ${this.getTotalPages(registry)} pages across ${this.workflows.length} workflows`);
+    } catch (error) {
+      this.logger.failSpinner(registrySpinner, `Registry building failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw error;
+    }
+
+    // Phase 2: Content Processing
+    this.logger.info(chalk.blue('\nPhase 2: Processing Content'));
     const results: WorkflowProcessingResult[] = [];
 
-    for (const workflow of this.workflows) {
+    for (let i = 0; i < this.workflows.length; i++) {
+      const workflow = this.workflows[i];
+      const workflowSpinner = `workflow-${i}`;
+
+      this.logger.createSpinner(workflowSpinner, `Processing workflow "${workflow.name}"...`);
+
       try {
-        const result = await this.processWorkflow(workflow);
+        const result = await this.processWorkflow(workflow, (progress) => {
+          this.logger.updateSpinner(workflowSpinner,
+            `${workflow.name}: ${progress.message} (${progress.current}/${progress.total})`);
+        });
+
+        this.logger.succeedSpinner(workflowSpinner,
+          `${workflow.name}: ${result.pagesProcessed} pages, ${result.imagesDownloaded} images, ${result.filesDownloaded} files`);
+
         results.push(result);
       } catch (error) {
-        console.error(`Error processing workflow '${workflow.name}':`, error);
-        results.push({
-          workflowName: workflow.name,
-          pagesProcessed: 0,
-          imagesDownloaded: 0,
-          filesDownloaded: 0,
-          errors: [error instanceof Error ? error.message : String(error)]
-        });
+        this.logger.failSpinner(workflowSpinner, `${workflow.name}: ${error instanceof Error ? error.message : String(error)}`);
+        results.push(this.createErrorResult(workflow.name, error instanceof Error ? error : new Error(String(error))));
       }
     }
 
     // Generate missing links report
     await this.generateMissingLinksReport();
 
+    this.renderWorkflowSummary(results);
     return results;
   }
 
-  private async buildGlobalLinkRegistry(): Promise<void> {
-    console.log('Building global link registry...');
+  private async buildGlobalLinkRegistry(progressCallback?: (workflowName: string, pageCount: number) => void): Promise<void> {
 
     for (const workflow of this.workflows) {
       try {
         const result = await this.notionClient.extractFromUrl(workflow.url);
         const workflowOutputPath = this.getWorkflowOutputPath(workflow.name);
 
+        let pageCount = 0;
+
         if ('blocks' in result) {
           // Single page
           const outputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled')}.md`);
           this.linkRegistryBuilder.addPage(result, outputPath, undefined, workflow.name);
+          pageCount = 1;
         } else if ('pages' in result) {
           // Database
           const dbOutputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled-database')}.md`);
@@ -112,18 +141,20 @@ export class WorkflowEngine {
             };
             this.linkRegistryBuilder.addPage(minimalPage, pageOutputPath, result.id, workflow.name);
           }
+          pageCount = result.pages.length;
+        }
+
+        if (progressCallback) {
+          progressCallback(workflow.name, pageCount);
         }
       } catch (error) {
-        console.warn(`Warning: Could not add workflow '${workflow.name}' to registry:`, error);
+        // Silently continue if workflow can't be added to registry
       }
     }
 
-    const stats = this.linkRegistryBuilder.getStats();
-    console.log(`Global registry built: ${stats.pages} pages, ${stats.databases} databases`);
   }
 
-  private async processWorkflow(workflow: WorkflowDefinition): Promise<WorkflowProcessingResult> {
-    console.log(`Processing workflow: ${workflow.name}`);
+  private async processWorkflow(workflow: WorkflowDefinition, progressCallback?: (progress: {message: string, current: number, total: number}) => void): Promise<WorkflowProcessingResult> {
 
     const result: WorkflowProcessingResult = {
       workflowName: workflow.name,
@@ -177,7 +208,6 @@ export class WorkflowEngine {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       result.errors.push(errorMessage);
-      console.error(`Error in workflow '${workflow.name}':`, error);
     }
 
     return result;
@@ -195,10 +225,8 @@ export class WorkflowEngine {
 
     try {
       await fs.writeFile(reportPath, JSON.stringify(missingLinksData, null, 2), 'utf-8');
-      console.log(`Missing links report generated: ${reportPath}`);
-      console.log(`Found ${this.missingLinks.size} missing links`);
     } catch (error) {
-      console.error('Error generating missing links report:', error);
+      // Silently fail
     }
   }
 
@@ -282,6 +310,53 @@ export class WorkflowEngine {
       await fs.mkdir(dirPath, { recursive: true });
     } catch (error) {
       // Ignore if directory already exists
+    }
+  }
+
+  private getTotalPages(registry: LinkRegistry): number {
+    return Object.keys(registry).length;
+  }
+
+  private createErrorResult(workflowName: string, error: Error): WorkflowProcessingResult {
+    return {
+      workflowName,
+      pagesProcessed: 0,
+      imagesDownloaded: 0,
+      filesDownloaded: 0,
+      errors: [error.message]
+    };
+  }
+
+  private renderWorkflowSummary(results: WorkflowProcessingResult[]): void {
+    this.logger.success('\n' + chalk.green(figures.tick + ' All workflows completed!\n'));
+
+    const totalPages = results.reduce((sum, r) => sum + r.pagesProcessed, 0);
+    const totalImages = results.reduce((sum, r) => sum + r.imagesDownloaded, 0);
+    const totalFiles = results.reduce((sum, r) => sum + r.filesDownloaded, 0);
+    const totalErrors = results.reduce((sum, r) => sum + r.errors.length, 0);
+
+    this.logger.info(chalk.bold('WORKFLOW SUMMARY'));
+    this.logger.info(chalk.gray('─'.repeat(50)));
+
+    results.forEach(result => {
+      const status = result.errors.length > 0 ?
+        chalk.yellow(figures.warning) : chalk.green(figures.tick);
+
+      this.logger.info(`${status} ${chalk.bold(result.workflowName)}`);
+      this.logger.info(`   ${chalk.gray('Pages:')} ${result.pagesProcessed}`);
+      this.logger.info(`   ${chalk.gray('Images:')} ${result.imagesDownloaded}`);
+      this.logger.info(`   ${chalk.gray('Files:')} ${result.filesDownloaded}`);
+
+      if (result.errors.length > 0) {
+        this.logger.info(`   ${chalk.red('Errors:')} ${result.errors.length}`);
+      }
+    });
+
+    this.logger.info(chalk.gray('─'.repeat(50)));
+    this.logger.info(`${chalk.bold('TOTALS:')} ${totalPages} pages, ${totalImages} images, ${totalFiles} files`);
+
+    if (totalErrors > 0) {
+      this.logger.warning(`${totalErrors} errors occurred (check individual workflow logs)`);
     }
   }
 }

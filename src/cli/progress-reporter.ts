@@ -1,6 +1,3 @@
-import { consola } from 'consola';
-import { CLIOptions } from './argument-parser';
-
 export interface ProcessingStats {
   processedCount: number;
   totalImages: number;
@@ -11,90 +8,54 @@ export interface ProcessingStats {
 
 export class ProgressReporter {
   reportPageProcessingStart(index: number, total: number): void {
-    consola.info(`Processing page ${index + 1}/${total}: Extracting content...`);
+    // Silent - progress handled by new Logger system
   }
 
   reportPageProcessingSuccess(index: number, total: number, title: string): void {
-    consola.success(`✓ Page ${index + 1}/${total}: ${title}`);
+    // Silent - progress handled by new Logger system
   }
 
   reportPageProcessingError(index: number, total: number, error: unknown): void {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    consola.error(`✗ Failed to process page ${index + 1}/${total}: ${message}`);
+    // Silent - errors handled by new Logger system
   }
 
   reportBatchStart(count: number, databaseTitle: string): void {
-    consola.info(`Starting batch processing of ${count} pages from database: ${databaseTitle}`);
+    // Silent - progress handled by new Logger system
   }
 
-  reportBatchComplete(stats: ProcessingStats, databaseTitle: string, outputDir: string, options: CLIOptions): void {
-    consola.success(`\nBatch processing completed!`);
-    consola.info(`Database: ${databaseTitle}`);
-    consola.info(`Pages processed: ${stats.processedCount}/${stats.processedCount}`);
-    consola.info(`Output directory: ${outputDir}`);
-
-    if (stats.totalImages > 0) {
-      consola.info(`Images found: ${stats.totalImages}`);
-      if (options.downloadImages) {
-        consola.success(`Images downloaded: ${stats.downloadedImages}/${stats.totalImages}`);
-      }
-    }
-
-    if (stats.totalFiles > 0) {
-      consola.info(`Files found: ${stats.totalFiles}`);
-      if (options.downloadFiles) {
-        consola.success(`Files downloaded: ${stats.downloadedFiles}/${stats.totalFiles}`);
-      }
-    }
+  reportBatchComplete(stats: ProcessingStats, databaseTitle: string, outputDir: string): void {
+    // Silent - summary handled by new Logger system
   }
 
   reportSinglePageComplete(title: string, filePath: string, blockCount: number): void {
-    consola.success(`Markdown file created: ${filePath}`);
-    consola.info(`Title: ${title}`);
-    consola.info(`Blocks converted: ${blockCount}`);
+    // Silent - completion handled by new Logger system
   }
 
-  reportImageStats(totalImages: number, downloadedImages: number, options: CLIOptions): void {
-    if (totalImages > 0) {
-      consola.info(`Images found: ${totalImages}`);
-      if (options.downloadImages) {
-        consola.success(`Images downloaded: ${downloadedImages}/${totalImages}`);
-      }
-    }
+  reportImageStats(totalImages: number, downloadedImages: number): void {
+    // Silent - stats handled by new Logger system
   }
 
-  reportFileStats(totalFiles: number, downloadedFiles: number, options: CLIOptions): void {
-    if (totalFiles > 0) {
-      consola.info(`Files found: ${totalFiles}`);
-      if (options.downloadFiles) {
-        consola.success(`Files downloaded: ${downloadedFiles}/${totalFiles}`);
-      }
-    }
+  reportFileStats(totalFiles: number, downloadedFiles: number): void {
+    // Silent - stats handled by new Logger system
   }
 
   reportDatabaseExtracted(title: string, pageCount: number): void {
-    consola.success(`Database extracted: ${title}`);
-    consola.info(`Pages found: ${pageCount}`);
+    // Silent - extraction handled by new Logger system
   }
 
   reportDatabasePagesListed(): void {
-    consola.info('Database extraction completed. Use individual page URLs to convert specific pages to markdown.');
-    consola.info('Or use --download-all-pages flag to process all pages automatically.');
+    // Silent - listing handled by new Logger system
   }
 
   reportDatabasePage(index: number, id: string, url: string): void {
-    consola.info(`${index + 1}. Page ID: ${id} - URL: ${url}`);
+    // Silent - page listing handled by new Logger system
   }
 
   reportDownloadStatus(type: 'images' | 'files', enabled: boolean): void {
-    if (enabled) {
-      consola.info(`${type.charAt(0).toUpperCase() + type.slice(1)} downloading enabled`);
-    } else {
-      consola.info(`${type.charAt(0).toUpperCase() + type.slice(1)} downloading disabled`);
-    }
+    // Silent - status handled by new Logger system
   }
 
   reportProcessing(message: string): void {
-    consola.info(message);
+    // Silent - messages handled by new Logger system
   }
 }

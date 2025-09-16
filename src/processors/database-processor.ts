@@ -3,7 +3,6 @@ import { join } from 'path';
 import { Client } from '@notionhq/client';
 import { NotionDatabase, NotionPage, NotionDatabasePage } from '../types/notion';
 import { NotionPageService } from '../services/notion-page';
-import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter, ProcessingStats } from '../cli/progress-reporter';
 import { ConverterFactory } from './converter-factory';
 import { sanitizeFilename, ensureDirectoryExists } from '../utils/file-utils';
@@ -13,7 +12,6 @@ import { LinkRegistryBuilder } from '../services/link-registry';
 import { LinkTransformer } from '../services/link-transformer';
 import { LinkOverrideManager } from '../services/link-override-manager';
 import { LinkRegistry } from '../types/links';
-import { consola } from 'consola';
 
 export class DatabaseProcessor {
   private reporter: ProgressReporter;
@@ -70,7 +68,7 @@ export class DatabaseProcessor {
 
       for (const [index, databasePage] of database.pages.entries()) {
         try {
-          consola.info(`🔄 Extracting full content for page ${index + 1}/${database.pages.length}: ${databasePage.url}`);
+          // Silent extraction
 
           // Extract the full page content from the database page URL
           const fullPage = await this.pageService.extractPageFromUrl(databasePage.url);
@@ -91,7 +89,7 @@ export class DatabaseProcessor {
           pagesWithPaths.push({ page: fullPage, filePath });
 
         } catch (error) {
-          consola.error(`❌ Failed to extract page ${index + 1}/${database.pages.length}:`, error);
+          // Silent error handling
           this.reporter.reportPageProcessingError(index, database.pages.length, error);
           continue;
         }
@@ -102,7 +100,7 @@ export class DatabaseProcessor {
       // If link registry is provided, we still need to extract full page content
       for (const [index, databasePage] of database.pages.entries()) {
         try {
-          consola.info(`🔄 Extracting full content for page ${index + 1}/${database.pages.length}: ${databasePage.url}`);
+          // Silent extraction
 
           // Extract the full page content from the database page URL
           const fullPage = await this.pageService.extractPageFromUrl(databasePage.url);
@@ -121,7 +119,7 @@ export class DatabaseProcessor {
           pagesWithPaths.push({ page: fullPage, filePath });
 
         } catch (error) {
-          consola.error(`❌ Failed to extract page ${index + 1}/${database.pages.length}:`, error);
+          // Silent error handling
           this.reporter.reportPageProcessingError(index, database.pages.length, error);
           continue;
         }
@@ -135,7 +133,7 @@ export class DatabaseProcessor {
     }
 
     // Create basic converter options
-    const converterOptions: CLIOptions = {
+    const converterOptions = {
       downloadImages: true,
       downloadFiles: true,
       skipExistingImages: false,
@@ -182,7 +180,7 @@ export class DatabaseProcessor {
       }
     }
 
-    this.reporter.reportBatchComplete(stats, database.title, outputDir, converterOptions);
+    this.reporter.reportBatchComplete(stats, database.title, outputDir);
 
     return stats;
   }

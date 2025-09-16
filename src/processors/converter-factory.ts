@@ -1,8 +1,14 @@
 import { MarkdownConverter, MarkdownConverterOptions } from '../services/markdown-converter';
-import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter } from '../cli/progress-reporter';
 import { Config } from '../types/config';
 import { LinkTransformer } from '../services/link-transformer';
+
+interface DownloadOptions {
+  downloadImages?: boolean;
+  downloadFiles?: boolean;
+  skipExistingImages?: boolean;
+  skipExistingFiles?: boolean;
+}
 
 export class ConverterFactory {
   private reporter: ProgressReporter;
@@ -11,7 +17,7 @@ export class ConverterFactory {
     this.reporter = reporter;
   }
 
-  createConverter(config: Config, options: CLIOptions, linkTransformer?: LinkTransformer): MarkdownConverter {
+  createConverter(config: Config, options: DownloadOptions, linkTransformer?: LinkTransformer): MarkdownConverter {
     const converter = new MarkdownConverter(config);
 
     if (linkTransformer) {
@@ -39,7 +45,7 @@ export class ConverterFactory {
     return converter;
   }
 
-  createConverterOptions(options: CLIOptions): MarkdownConverterOptions {
+  createConverterOptions(options: DownloadOptions): MarkdownConverterOptions {
     return {
       downloadImages: options.downloadImages,
       downloadFiles: options.downloadFiles,

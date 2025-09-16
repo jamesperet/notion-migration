@@ -1,7 +1,6 @@
 import axios from 'axios';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { consola } from 'consola';
 import { NotionFile } from '../types/notion';
 import { Config, TemplateVariables } from '../types/config';
 import { TemplateEngine } from '../config/template-engine';
@@ -33,7 +32,7 @@ export class FileDownloader {
         const downloadedFile = await this.downloadFile(file, pageId, pageTitle);
         results.push(downloadedFile);
       } catch (error) {
-        consola.error(`Error downloading file ${file.filename}:`, error);
+        // Error downloading file silently
         results.push(file); // Return original file without local_path
       }
     }
@@ -77,7 +76,7 @@ export class FileDownloader {
       if (this.skipExisting) {
         try {
           await fs.access(localPath);
-          consola.info(`File already exists, skipping: ${filename}`);
+          // File already exists, skipping silently
           return { ...file, local_path: relativePath, filename };
         } catch (error) {
           // File doesn't exist, continue with download
@@ -87,21 +86,21 @@ export class FileDownloader {
       const success = await this.downloadFileFromUrl(file.original_url, localPath, filename);
 
       if (!success) {
-        consola.warn(`Failed to download: ${filename}`);
+        // Failed to download silently
         return file; // Return original file without local_path
       }
 
       return { ...file, local_path: relativePath, filename };
 
     } catch (error) {
-      consola.error(`Error processing file ${file.filename}:`, error);
+      // Error processing file silently
       return file;
     }
   }
 
   private async downloadFileFromUrl(url: string, filePath: string, filename: string): Promise<boolean> {
     try {
-      consola.info(`Downloading file: ${filename}`);
+      // Downloading file silently
 
       const response = await axios.get(url, {
         responseType: 'stream',
@@ -116,12 +115,12 @@ export class FileDownloader {
 
       return new Promise((resolve) => {
         writer.on('finish', () => {
-          consola.success(`Downloaded: ${filename}`);
+          // Downloaded successfully silently
           resolve(true);
         });
 
         writer.on('error', (error: any) => {
-          consola.error(`Failed to write file ${filename}:`, error);
+          // Failed to write file silently
           resolve(false);
         });
       });
@@ -129,16 +128,16 @@ export class FileDownloader {
     } catch (error) {
       if (axios.isAxiosError(error)) {
         if (error.code === 'ECONNABORTED') {
-          consola.warn(`Download timeout for ${filename}`);
+          // Download timeout silently
         } else if (error.response?.status === 403) {
-          consola.warn(`Access denied for ${filename} (403)`);
+          // Access denied silently
         } else if (error.response?.status === 404) {
-          consola.warn(`File not found ${filename} (404)`);
+          // File not found silently
         } else {
-          consola.warn(`Download failed for ${filename}: ${error.message}`);
+          // Download failed silently
         }
       } else {
-        consola.error(`Unexpected error downloading ${filename}:`, error);
+        // Unexpected error downloading silently
       }
       return false;
     }

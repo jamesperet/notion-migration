@@ -2,7 +2,6 @@ import axios from 'axios';
 import * as fs from 'fs/promises';
 import { createWriteStream } from 'fs';
 import * as path from 'path';
-import { consola } from 'consola';
 import { NotionImage } from '../types/notion';
 import { Config, TemplateVariables } from '../types/config';
 import { TemplateEngine } from '../config/template-engine';
@@ -54,12 +53,12 @@ export class ImageDownloader {
 
       // Skip if file exists and skipExisting is true
       if (this.skipExisting && await this.fileExists(localPath)) {
-        consola.info(`Skipping existing image: ${filename}`);
+        // Skip existing image silently
         return { ...image, local_path: this.getRelativePath(localPath), filename };
       }
 
       // Download image
-      consola.info(`Downloading ${image.type} image: ${filename}`);
+      // Download image silently
 
       const response = await axios({
         method: 'GET',
@@ -80,11 +79,11 @@ export class ImageDownloader {
         writer.on('error', reject);
       });
 
-      consola.success(`Downloaded: ${filename}`);
+      // Download completed silently
       return { ...image, local_path: this.getRelativePath(localPath), filename };
 
     } catch (error) {
-      consola.error(`Failed to download image ${image.filename}:`, error);
+      // Download failed silently
       // Return original image without local_path on failure
       return image;
     }

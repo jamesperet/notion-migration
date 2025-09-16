@@ -55,17 +55,7 @@ notion-migrate workflow <config> [options]
 
 ### Modern CLI Experience
 
-**Before (Old System):**
-```
-🔍 Analyzing Notion URL: https://notion.so/page-url
-📝 Extracted ID: abc123def456
-🔄 Attempting to extract as page...
-Extracting page: abc123def456
-🔍 Processing child blocks for paragraph block: block-id-1
-[... hundreds more similar messages ...]
-```
-
-**After (New System):**
+**Page Processing:**
 ```
 notion-migrate extract
 

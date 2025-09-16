@@ -1,7 +1,6 @@
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { NotionPage } from '../types/notion';
-import { CLIOptions } from '../cli/argument-parser';
 import { ProgressReporter } from '../cli/progress-reporter';
 import { ConverterFactory } from './converter-factory';
 import { sanitizeFilename } from '../utils/file-utils';
@@ -66,12 +65,11 @@ export class PageProcessor {
     }
 
     // Create basic options for converter (assuming images and files should be downloaded)
-    const converterOptions: CLIOptions = {
+    const converterOptions = {
       downloadImages: true,
       downloadFiles: true,
       skipExistingImages: false,
-      skipExistingFiles: false,
-      downloadAllPages: false
+      skipExistingFiles: false
     };
 
     const converter = this.converterFactory.createConverter(config, converterOptions, linkTransformer);
@@ -101,8 +99,8 @@ export class PageProcessor {
       downloadedFiles = processedFiles.filter((file: any) => file.local_path).length;
     }
 
-    this.reporter.reportImageStats(totalImages, downloadedImages, converterOptions);
-    this.reporter.reportFileStats(totalFiles, downloadedFiles, converterOptions);
+    this.reporter.reportImageStats(totalImages, downloadedImages);
+    this.reporter.reportFileStats(totalFiles, downloadedFiles);
 
     return {
       totalImages,
