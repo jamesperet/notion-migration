@@ -3,7 +3,10 @@ import { consola } from 'consola';
 import { promises as fs } from 'fs';
 import { join, dirname } from 'path';
 import { NotionClient } from './services/notion-client';
+import { NotionPageService } from './services/notion-page';
 import { MarkdownConverter, MarkdownConverterOptions } from './services/markdown-converter';
+import { NotionDatabase } from './types/notion';
+import { Client } from '@notionhq/client';
 
 dotenv.config();
 
@@ -12,6 +15,7 @@ interface CLIOptions {
   downloadFiles: boolean;
   skipExistingImages: boolean;
   skipExistingFiles: boolean;
+  downloadAllPages: boolean;
 }
 
 function parseArguments(): { url: string; options: CLIOptions } {
@@ -19,11 +23,12 @@ function parseArguments(): { url: string; options: CLIOptions } {
 
   if (args.length === 0) {
     consola.error('Please provide a Notion page URL as an argument');
-    consola.info('Usage: npm run dev <notion-page-url> [options]');
+    consola.info('Usage: npm run dev <notion-url> [options]');
     consola.info('Options:');
-    consola.info('  --skip-images      Skip downloading images (faster processing)');
-    consola.info('  --skip-files       Skip downloading files/attachments');
-    consola.info('  --skip-existing    Skip downloading files that already exist locally');
+    consola.info('  --download-all-pages  For databases: download all pages as markdown');
+    consola.info('  --skip-images         Skip downloading images (faster processing)');
+    consola.info('  --skip-files          Skip downloading files/attachments');
+    consola.info('  --skip-existing       Skip downloading files that already exist locally');
     process.exit(1);
   }
 
@@ -32,10 +37,111 @@ function parseArguments(): { url: string; options: CLIOptions } {
     downloadImages: !args.includes('--skip-images'),
     downloadFiles: !args.includes('--skip-files'),
     skipExistingImages: args.includes('--skip-existing'),
-    skipExistingFiles: args.includes('--skip-existing')
+    skipExistingFiles: args.includes('--skip-existing'),
+    downloadAllPages: args.includes('--download-all-pages')
   };
 
   return { url, options };
+}
+
+async function processDatabasePages(database: NotionDatabase, options: CLIOptions, outputDir: string, notionToken: string): Promise<void> {
+  const client = new Client({ auth: notionToken });
+  const pageService = new NotionPageService(client);
+  const converter = new MarkdownConverter();
+
+  // Create database subdirectory
+  const databaseDir = join(outputDir, sanitizeFilename(database.title));
+  await ensureDirectoryExists(databaseDir);
+
+  // Set up image and file downloaders if enabled
+  if (options.downloadImages) {
+    converter.setImageDownloader(databaseDir, {
+      skipExisting: options.skipExistingImages
+    });
+    consola.info('Image downloading enabled for database pages');
+  }
+
+  if (options.downloadFiles) {
+    converter.setFileDownloader(databaseDir, options.skipExistingFiles);
+    consola.info('File downloading enabled for database pages');
+  }
+
+  const converterOptions: MarkdownConverterOptions = {
+    downloadImages: options.downloadImages,
+    downloadFiles: options.downloadFiles,
+    outputDir: databaseDir,
+    skipExistingImages: options.skipExistingImages,
+    skipExistingFiles: options.skipExistingFiles
+  };
+
+  let processedCount = 0;
+  let totalImages = 0;
+  let totalFiles = 0;
+  let downloadedImages = 0;
+  let downloadedFiles = 0;
+
+  consola.info(`Starting batch processing of ${database.pages.length} pages from database: ${database.title}`);
+
+  for (const [index, databasePage] of database.pages.entries()) {
+    try {
+      consola.info(`Processing page ${index + 1}/${database.pages.length}: Extracting content...`);
+
+      // Extract full page content
+      const fullPage = await pageService.extractPageFromUrl(databasePage.url);
+
+      // Convert to markdown
+      const convertedResult = await converter.convertPageToMarkdown(fullPage, undefined, converterOptions);
+      const markdown = convertedResult.fullDocument;
+
+      // Save markdown file
+      const filename = sanitizeFilename(fullPage.title) + '.md';
+      const filePath = join(databaseDir, filename);
+      await fs.writeFile(filePath, markdown, 'utf-8');
+
+      // Update counters
+      processedCount++;
+      totalImages += fullPage.images?.length || 0;
+      totalFiles += fullPage.files?.length || 0;
+
+      if (options.downloadImages && convertedResult.processedPage) {
+        const processedImages = convertedResult.processedPage.images || [];
+        const pageDownloadedImages = processedImages.filter((img: any) => img.local_path);
+        downloadedImages += pageDownloadedImages.length;
+      }
+
+      if (options.downloadFiles && convertedResult.processedPage) {
+        const processedFiles = convertedResult.processedPage.files || [];
+        const pageDownloadedFiles = processedFiles.filter((file: any) => file.local_path);
+        downloadedFiles += pageDownloadedFiles.length;
+      }
+
+      consola.success(`✓ Page ${index + 1}/${database.pages.length}: ${fullPage.title}`);
+
+    } catch (error) {
+      consola.error(`✗ Failed to process page ${index + 1}/${database.pages.length}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      // Continue processing other pages
+    }
+  }
+
+  // Final summary
+  consola.success(`\nBatch processing completed!`);
+  consola.info(`Database: ${database.title}`);
+  consola.info(`Pages processed: ${processedCount}/${database.pages.length}`);
+  consola.info(`Output directory: ${databaseDir}`);
+
+  if (totalImages > 0) {
+    consola.info(`Images found: ${totalImages}`);
+    if (options.downloadImages) {
+      consola.success(`Images downloaded: ${downloadedImages}/${totalImages}`);
+    }
+  }
+
+  if (totalFiles > 0) {
+    consola.info(`Files found: ${totalFiles}`);
+    if (options.downloadFiles) {
+      consola.success(`Files downloaded: ${downloadedFiles}/${totalFiles}`);
+    }
+  }
 }
 
 async function main() {
@@ -118,11 +224,19 @@ async function main() {
     } else {
       consola.success(`Database extracted: ${result.title}`);
       consola.info(`Pages found: ${result.pages.length}`);
-      consola.info('Database extraction completed. Use individual page URLs to convert specific pages to markdown.');
 
-      result.pages.forEach((page, index) => {
-        consola.info(`${index + 1}. Page ID: ${page.id} - URL: ${page.url}`);
-      });
+      if (options.downloadAllPages) {
+        // Process all pages in the database
+        await processDatabasePages(result, options, outputDir, notionToken);
+      } else {
+        // Original behavior: just list pages
+        consola.info('Database extraction completed. Use individual page URLs to convert specific pages to markdown.');
+        consola.info('Or use --download-all-pages flag to process all pages automatically.');
+
+        result.pages.forEach((page, index) => {
+          consola.info(`${index + 1}. Page ID: ${page.id} - URL: ${page.url}`);
+        });
+      }
     }
 
   } catch (error) {

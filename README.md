@@ -36,6 +36,7 @@ npm run dev <notion-page-url> [options]
 ```
 
 **Options:**
+- `--download-all-pages` - For databases: download all pages as markdown (see Database Batch Processing below)
 - `--skip-images` - Skip downloading images for faster processing
 - `--skip-files` - Skip downloading files/attachments for faster processing
 - `--skip-existing` - Skip downloading files that already exist locally
@@ -67,7 +68,9 @@ The tool will:
 6. Save the markdown file to the `output/` directory
 
 ### Databases
-Extract all pages from a Notion database:
+
+#### Database Page Listing (Default)
+Extract and list all pages from a Notion database:
 ```bash
 npm run dev <notion-database-url>
 ```
@@ -83,14 +86,84 @@ For databases, the tool will:
 3. Display total page count and individual page URLs for manual conversion
 4. Use the individual page URLs to convert specific pages to markdown
 
-**Database Output Example:**
+**Database Listing Output Example:**
 ```
 ✔ Extracted database: My Database (121 pages)
 ℹ Pages found: 121
 ℹ Database extraction completed. Use individual page URLs to convert specific pages to markdown.
+ℹ Or use --download-all-pages flag to process all pages automatically.
 ℹ 1. Page ID: abc123 - URL: https://www.notion.so/Page-1-abc123
 ℹ 2. Page ID: def456 - URL: https://www.notion.so/Page-2-def456
 ...
+```
+
+#### Database Batch Processing (New!)
+Download ALL pages from a database as markdown files:
+```bash
+npm run dev <notion-database-url> --download-all-pages [options]
+```
+
+Examples:
+```bash
+# Download all pages with images and files
+npm run dev https://www.notion.so/your-workspace/database-id --download-all-pages
+
+# Download all pages but skip images for faster processing
+npm run dev https://www.notion.so/your-workspace/database-id --download-all-pages --skip-images
+
+# Download all pages but skip files and existing downloads
+npm run dev https://www.notion.so/your-workspace/database-id --download-all-pages --skip-files --skip-existing
+```
+
+For database batch processing, the tool will:
+1. Extract database metadata and all page references
+2. Create a subdirectory named after the database
+3. Process each page individually with full content extraction
+4. Download images and files to organized subdirectories
+5. Convert each page to markdown with YAML front matter
+6. Save all files in the database subdirectory
+7. Provide progress tracking and final statistics
+
+**Database Batch Processing Output Example:**
+```
+✔ Database extracted: My Database (15 pages)
+ℹ Pages found: 15
+ℹ Image downloading enabled for database pages
+ℹ File downloading enabled for database pages
+ℹ Starting batch processing of 15 pages from database: My Database
+ℹ Processing page 1/15: Extracting content...
+✔ ✓ Page 1/15: Introduction to API Design
+ℹ Processing page 2/15: Extracting content...
+✔ ✓ Page 2/15: Authentication Patterns
+...
+✔ Batch processing completed!
+ℹ Database: My Database
+ℹ Pages processed: 15/15
+ℹ Output directory: output/my-database
+ℹ Images found: 23
+✔ Images downloaded: 23/23
+ℹ Files found: 8
+✔ Files downloaded: 8/8
+```
+
+**Database Output Structure:**
+```
+output/
+└── my-database/              # Database subdirectory
+    ├── introduction-to-api-design.md
+    ├── authentication-patterns.md
+    ├── ...
+    ├── images/
+    │   ├── page-id-1/        # Individual page images
+    │   │   ├── icon.png
+    │   │   └── image-1.jpg
+    │   └── page-id-2/
+    │       └── cover.jpg
+    └── files/
+        ├── page-id-1/        # Individual page files
+        │   └── document.pdf
+        └── page-id-3/
+            └── spreadsheet.xlsx
 ```
 
 ## Features
@@ -98,6 +171,7 @@ For databases, the tool will:
 ### ✅ Implemented
 - **Complete page extraction** - Recursively fetches all blocks including nested children
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
+- **Database batch processing** - Download all pages from a database as markdown with single command
 - **Automatic URL detection** - Intelligently detects page vs database URLs
 - **Comprehensive image handling** - Downloads icons, covers, and block images
 - **File attachment support** - Downloads PDFs, documents, and other attachments
@@ -128,7 +202,6 @@ For databases, the tool will:
 - Tables (basic support)
 
 ### 🚧 Planned Features
-- Batch processing of database pages
 - Obsidian vault integration
 - Advanced filtering and sorting for database queries
 - Image optimization and format conversion

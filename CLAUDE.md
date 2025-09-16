@@ -163,6 +163,7 @@ notion-migration/
 
 ## Scripts
 - `npm run dev <notion-url> [options]` - Run with ts-node for development (supports pages and databases)
+  - `--download-all-pages` - For databases: download all pages as markdown (batch processing)
   - `--skip-images` - Skip downloading images for faster processing
   - `--skip-files` - Skip downloading files/attachments for faster processing
   - `--skip-existing` - Skip downloading files that already exist locally
@@ -195,8 +196,8 @@ Required in `.env`:
 - ✅ **Organized directory structure (output/images/[page-id]/, output/files/[page-id]/)**
 - ✅ **Error handling and retry logic for image and file downloads**
 - ✅ **Improved bookmark conversion with domain-based titles and caption paragraphs**
+- ✅ **Database batch processing with --download-all-pages flag**
 - 🚧 No Obsidian integration yet
-- 🚧 No batch processing of database pages
 
 ## Image Handling Implementation Details
 
@@ -308,14 +309,13 @@ The file attachment handling system is now fully implemented with the following 
 - **Filename Generation**: Smart filename creation from URLs, captions, or fallbacks
 
 ## Next Development Steps
-1. Add batch processing for database pages (convert multiple pages at once)
-2. Create Obsidian vault integration with proper image and file linking
-3. Add filtering and sorting options for database queries
-4. Implement advanced configuration file support
-5. Add support for database views and filters
-6. Add support for other media types (videos, audio files, etc.)
-7. Implement image optimization and format conversion
-8. Add progress bars for large download operations
+1. Create Obsidian vault integration with proper image and file linking
+2. Add filtering and sorting options for database queries
+3. Implement advanced configuration file support
+4. Add support for database views and filters
+5. Add support for other media types (videos, audio files, etc.)
+6. Implement image optimization and format conversion
+7. Add progress bars for large download operations
 
 ## Architecture Notes
 - **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, image handling, and file handling
