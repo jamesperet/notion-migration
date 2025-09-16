@@ -845,14 +845,41 @@ src/
 
 ## Development
 
-### Build and Test
+### Scripts
 ```bash
+# Development mode (TypeScript)
+npm run dev <notion-url> [options]
+
 # Compile TypeScript
 npm run build
 
 # Run compiled version
 npm start <notion-page-url>
+
+# Run tests
+npm test
+
+# Run tests in watch mode
+npm run test:watch
 ```
+
+### Testing
+The project uses [Vitest](https://vitest.dev/) for testing. Tests are located in the `tests/` directory.
+
+```bash
+# Run all tests once
+npm test
+
+# Run tests in watch mode (re-runs when files change)
+npm run test:watch
+
+# Run tests with coverage
+npm test -- --coverage
+```
+
+**Current test coverage:**
+- ✅ CLI argument parser (--help flag handling)
+- 🚧 More tests coming soon...
 
 ### Requirements
 - Node.js 16+

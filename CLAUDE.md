@@ -39,16 +39,19 @@ notion-migration/
 │   │   ├── link-parser.ts         # Notion URL parsing and validation utilities
 │   │   └── file-utils.ts          # File system utilities (sanitize, ensure dirs)
 │   └── index.ts                   # Slim CLI orchestrator (54 lines)
-├── output/                        # Generated markdown files directory
-├── node_modules/                  # Dependencies
-├── .env                          # Environment variables (gitignored)
-├── .env.example                  # Environment template
-├── .gitignore                    # Git ignore rules
-├── package.json                  # Project config and dependencies
-├── package-lock.json             # Locked dependency versions
-├── tsconfig.json                 # TypeScript configuration
-├── CLAUDE.md                     # This file - Claude development notes
-└── README.md                     # User documentation
+├── tests/                        # Test files directory
+│   └── cli.test.ts               # CLI argument parser tests
+├── output/                       # Generated markdown files directory
+├── node_modules/                 # Dependencies
+├── .env                         # Environment variables (gitignored)
+├── .env.example                 # Environment template
+├── .gitignore                   # Git ignore rules
+├── package.json                 # Project config and dependencies
+├── package-lock.json            # Locked dependency versions
+├── tsconfig.json                # TypeScript configuration
+├── vitest.config.ts             # Vitest testing configuration
+├── CLAUDE.md                    # This file - Claude development notes
+└── README.md                    # User documentation
 ```
 
 ## File Explanations
@@ -280,12 +283,17 @@ notion-migration/
 - Clean separation between CLI concerns and business logic
 
 ## Dependencies
+
+### Production Dependencies
 - `@notionhq/client` - Official Notion JavaScript SDK v5.1.0
 - `axios` - HTTP client for image and file downloads
 - `consola` - Beautiful console logger with fancy output
 - `dotenv` - Load environment variables from .env file
 - `js-yaml` + `@types/js-yaml` - YAML front matter generation
+
+### Development Dependencies
 - `typescript` + `@types/node` + `ts-node` - TypeScript development
+- `vitest` + `@vitest/ui` - Testing framework with TypeScript support
 
 ## Scripts
 - `npm run dev <notion-url> [options]` - Run with ts-node for development (supports pages and databases)
@@ -295,10 +303,36 @@ notion-migration/
   - `--skip-existing` - Skip downloading files that already exist locally
 - `npm run build` - Compile TypeScript to dist/
 - `npm start` - Run compiled JavaScript
+- `npm test` - Run tests with Vitest
+- `npm run test:watch` - Run tests in watch mode
 
 ## Environment Variables
 Required in `.env`:
 - `NOTION_TOKEN` - Notion integration token (starts with `secret_`)
+
+## Testing
+The project uses [Vitest](https://vitest.dev/) for testing with TypeScript support.
+
+### Test Structure
+```
+tests/
+└── cli.test.ts          # CLI argument parser tests
+```
+
+### Current Test Coverage
+- ✅ **CLI Argument Parser** - Tests --help flag handling and process exit behavior
+- 🚧 **More tests planned** - Utility functions, configuration loading, link parsing
+
+### Running Tests
+- `npm test` - Run all tests once
+- `npm run test:watch` - Run tests in watch mode (re-runs when files change)
+- `npm test -- --coverage` - Run tests with coverage report
+
+### Test Framework Features
+- **TypeScript Support** - Full IntelliSense and type checking in tests
+- **Process Mocking** - Safe testing of CLI behavior without actual process exits
+- **Fast Execution** - Rapid feedback during development
+- **Watch Mode** - Automatic re-running when files change
 
 ## Current State
 - ✅ **Enhanced Workflow System with Global Link Resolution** (NEW!)
