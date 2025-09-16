@@ -112,56 +112,20 @@ The Enhanced Workflow System allows you to process multiple Notion workspaces in
 
 #### Workflow Configuration
 
-Create a workflow configuration file:
+See [`configurations/test-workflow-config.json`](configurations/test-workflow-config.json) for a complete example.
 
+Basic workflow structure:
 ```json
 {
   "globalConfig": {
     "output": { "baseDir": "./output" },
-    "frontmatter": {
-      "include": ["title", "date", "type"],
-      "custom": {
-        "source": "notion-migration",
-        "workflow": true
-      }
-    },
-    "links": {
-      "strategy": "transform",
-      "internal": {
-        "format": "obsidian",
-        "fallback": "preserve"
-      },
-      "external": { "preserve": true },
-      "missing": {
-        "strategy": "preserve",
-        "warnMissing": true
-      }
-    },
-    "linkOverrides": {
-      "https://notion.so/missing-page-abc123": {
-        "title": "External Reference",
-        "path": "external/reference.md"
-      }
-    }
+    "frontmatter": { "include": ["title", "date"], "custom": {} },
+    "links": { "strategy": "transform", "internal": { "format": "obsidian" } }
   },
   "workflows": [
     {
       "name": "knowledge-base",
-      "url": "https://notion.so/workspace/kb-abc123",
-      "config": {
-        "frontmatter": {
-          "custom": { "workflow": "knowledge-base" }
-        }
-      }
-    },
-    {
-      "name": "project-docs",
-      "url": "https://notion.so/workspace/project-xyz789",
-      "config": {
-        "frontmatter": {
-          "custom": { "workflow": "project-docs" }
-        }
-      }
+      "url": "https://notion.so/workspace/kb-abc123"
     }
   ]
 }
@@ -171,7 +135,7 @@ Create a workflow configuration file:
 
 ```bash
 # Process all workflows with global link resolution
-npm run dev --config workflow-config.json
+npm run dev --config configurations/test-workflow-config.json
 
 # The tool automatically detects workflow mode when config contains
 # "globalConfig" and "workflows" properties
@@ -257,9 +221,6 @@ npm run dev https://www.notion.so/your-workspace/Page-Title-123abc
 
 # Skip image downloading for faster processing
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-images
-
-# Skip file downloading for faster processing
-npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-files
 
 # Skip downloading files that already exist (incremental updates)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-existing
@@ -379,34 +340,21 @@ output/
 
 ### ✅ Implemented
 - **Modern Professional CLI** - Beautiful interface with real-time progress indicators and 90% reduction in console spam ✨
-- **Commander.js Framework** - Professional CLI with proper help, argument parsing, and error handling ✨
-- **Dynamic Progress Feedback** - Elegant spinners, colored output, and real-time status updates ✨
 - **Enhanced Workflow System** - Process multiple Notion workspaces with global link resolution
 - **Two-Pass Processing** - Builds complete link registry before conversion for accurate cross-workflow links
 - **Missing Link Detection** - Automatically detects and reports unresolved links with context
 - **Link Override System** - Manual mapping for external references and missing pages
-- **Workflow-Specific Output** - Organized subfolder structure per workflow
 - **Cross-page content prevention** - Prevents accidental extraction of linked page content ✨
 - **Child page link conversion** - Converts child page blocks to proper links instead of embedded content ✨
 - **Complete page extraction** - Recursively fetches all blocks including nested children
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
 - **Database batch processing** - Download all pages from a database as markdown with single command
-- **Automatic URL detection** - Intelligently detects page vs database URLs
 - **Comprehensive image handling** - Downloads icons, covers, and block images
 - **File attachment support** - Downloads PDFs, documents, and other attachments
-- **Organized file structure** - Creates directories (`output/images/[page-id]/`, `output/files/[page-id]/`)
 - **Local path conversion** - Rewrites image and file URLs to use local file paths in markdown
 - **Markdown conversion** - Converts all major Notion block types to markdown
 - **YAML front matter** - Generates structured metadata headers with image paths
 - **Rich text support** - Preserves bold, italic, strikethrough, code, and links
-- **Nested content** - Handles nested lists, blocks, and hierarchies
-- **Property extraction** - Converts all Notion property types to metadata
-- **File organization** - Sanitized filenames and organized output directory
-- **CLI options** - Flexible image processing control
-- **Error handling** - Graceful fallbacks for failed image downloads
-- **Type safety** - Full TypeScript support with comprehensive interfaces
-- **Modular architecture** - Clean separation between services with processor-based orchestration
-- **Refactored CLI** - 79% reduction in main file size with focused, testable modules
 - **Configuration system** - Optional JSON configuration for custom output structure and frontmatter
 - **Link handling system** - Transform internal Notion links to various formats (Obsidian, relative, custom)
 
@@ -455,40 +403,11 @@ This is a paragraph with **bold text**, *italic text*, and [a link](https://exam
 
 [Document Title](files/abc123def456/document.pdf)
 
-## Code Example
-
-```javascript
-console.log('Hello from Notion!');
-```
+## List Example
 
 - Bulleted list item
 - Another item
   - Nested item
-
-## Directory Structure
-
-The tool creates an organized output structure:
-
-```
-output/
-├── my-notion-page.md
-├── another-page.md
-├── images/
-│   ├── abc123def456/          # Page ID folder
-│   │   ├── icon.png           # Page icon
-│   │   ├── cover.jpg          # Page cover
-│   │   ├── image-1.jpg        # Block images
-│   │   └── image-2.png
-│   └── def456abc123/          # Another page
-│       ├── icon.svg
-│       └── image-1.gif
-└── files/
-    ├── abc123def456/          # Page ID folder
-    │   ├── document.pdf       # File attachments
-    │   ├── spreadsheet.xlsx
-    │   └── archive.zip
-    └── def456abc123/          # Another page
-        └── presentation.pptx
 ```
 
 ## Configuration System
@@ -498,127 +417,52 @@ output/
 The tool supports optional JSON configuration files that allow you to customize:
 - **Output structure** - File and directory organization with template variables
 - **Frontmatter generation** - Control which metadata is included and add custom fields
+- **Link transformation** - Convert internal Notion links to your preferred format
 - **Path patterns** - Flexible naming and organization using template variables
 
-**Key Benefits:**
-- ✅ **Optional** - Works without configuration (backward compatible)
-- ✅ **Template-based paths** - Flexible naming using variables like `{title}`, `{page-id}`, `{database-name}`
-- ✅ **Custom frontmatter** - Add predefined metadata to all pages
-- ✅ **Cross-platform** - Proper path handling for Windows/Mac/Linux
-- ✅ **Extensible** - Easy to add new template variables and options
+### Configuration Examples
+
+The `configurations/` directory contains ready-to-use configuration examples:
+
+- **[`example-config.json`](configurations/example-config.json)** - Basic configuration example with all options
+- **[`obsidian-config.json`](configurations/obsidian-config.json)** - Optimized for Obsidian vaults with wikilinks
+- **[`test-workflow-config.json`](configurations/test-workflow-config.json)** - Multi-workflow setup example
 
 ### Basic Usage
 
 ```bash
-# Use custom configuration
-npm run dev <notion-url> --config my-config.json
+# Use predefined configurations
+npm run dev <notion-url> --config configurations/obsidian-config.json
+npm run dev <notion-url> --config configurations/example-config.json
 
-# Obsidian vault configuration
-npm run dev <notion-url> --config obsidian-config.json
-
-# Hugo blog configuration
-npm run dev <notion-url> --config hugo-config.json
+# Custom configuration
+npm run dev <notion-url> --config my-custom-config.json
 ```
 
 ### Configuration Schema
 
-```json
-{
-  "output": {
-    "baseDir": "./output",
-    "structure": {
-      "pages": {
-        "pattern": "{title}.md",
-        "directory": "{database-name}"
-      },
-      "images": {
-        "pattern": "{type}.{ext}",
-        "directory": "images/{page-id}",
-        "naming": {
-          "icon": "icon.{ext}",
-          "cover": "cover.{ext}",
-          "block": "image-{index}.{ext}"
-        }
-      },
-      "files": {
-        "pattern": "{filename}",
-        "directory": "files/{page-id}"
-      }
-    }
-  },
-  "frontmatter": {
-    "include": ["title", "created", "modified", "tags"],
-    "custom": {
-      "status": "draft",
-      "author": "Migration Tool",
-      "vault": "obsidian"
-    },
-    "dateFormat": "YYYY-MM-DD",
-    "booleanFormat": "string"
-  },
-  "links": {
-    "strategy": "transform",
-    "internal": {
-      "format": "obsidian",
-      "pattern": "[[{title}]]",
-      "fallback": "preserve"
-    },
-    "external": {
-      "preserve": true
-    },
-    "missing": {
-      "strategy": "preserve",
-      "warnMissing": true
-    }
-  }
-}
-```
+The configuration system supports these main sections:
 
-### Link Handling System
+- **`output`** - File and directory structure with template variables (`{title}`, `{page-id}`, `{database-name}`)
+- **`frontmatter`** - Control which metadata fields to include and add custom fields
+- **`links`** - Transform internal Notion links to various formats (Obsidian, relative, absolute, custom)
 
-The link handling system transforms internal Notion links into your preferred format while preserving external links. This is especially useful for migrating to systems like Obsidian, or creating relative links for static sites.
+### Template Variables
 
-#### Link Configuration
+Available variables for path and filename patterns:
 
-```json
-{
-  "links": {
-    "strategy": "transform",      // "preserve" | "transform" | "remove"
-    "internal": {
-      "format": "obsidian",       // "obsidian" | "relative" | "absolute" | "custom" | "preserve"
-      "pattern": "[[{title}]]",   // Custom pattern for "custom" format
-      "fallback": "preserve"      // "preserve" | "remove" | "text-only"
-    },
-    "external": {
-      "preserve": true            // Keep external links as-is
-    },
-    "missing": {
-      "strategy": "preserve",     // What to do with missing internal links
-      "warnMissing": true         // Show warnings for missing links
-    }
-  }
-}
-```
+- `{title}` - Sanitized page title
+- `{page-id}` - Notion page ID
+- `{database-name}` - Database title (for database pages)
+- `{type}` - Image type (icon, cover, block)
+- `{filename}` - Original filename
+- `{ext}` - File extension
+- `{index}` - Sequential number for duplicates
+- `{date}` - Current date or page creation date
 
-#### Link Transformation Examples
+### Link Transformation
 
-**Before (Notion):**
-```markdown
-Check out [My Other Page](https://notion.so/workspace/my-other-page-abc123) for more details.
-Visit [Google](https://google.com) for search.
-```
-
-**After (Obsidian format):**
-```markdown
-Check out [[My Other Page]] for more details.
-Visit [Google](https://google.com) for search.
-```
-
-**After (Relative format):**
-```markdown
-Check out [My Other Page](./my-other-page.md) for more details.
-Visit [Google](https://google.com) for search.
-```
+The link handling system transforms internal Notion links into your preferred format:
 
 #### Link Format Options
 
@@ -628,7 +472,24 @@ Visit [Google](https://google.com) for search.
 - **`custom`** - Uses your custom pattern with variables
 - **`preserve`** - Keeps original Notion URLs
 
-#### Custom Link Patterns
+#### Link Transformation Examples
+
+**Before (Notion):**
+```markdown
+Check out [My Other Page](https://notion.so/workspace/my-other-page-abc123) for more details.
+```
+
+**After (Obsidian format):**
+```markdown
+Check out [[My Other Page]] for more details.
+```
+
+**After (Relative format):**
+```markdown
+Check out [My Other Page](./my-other-page.md) for more details.
+```
+
+### Custom Link Patterns
 
 For custom formats, use these variables in your pattern:
 
@@ -650,273 +511,6 @@ For custom formats, use these variables in your pattern:
 ```
 
 **Result:** `[Page Title]({{< relref "posts/page-title.md" >}})`
-
-#### Default Link Behavior
-
-Without configuration, all links are preserved as-is (backward compatible):
-
-```json
-{
-  "links": {
-    "strategy": "preserve",
-    "internal": { "format": "preserve", "fallback": "preserve" },
-    "external": { "preserve": true }
-  }
-}
-```
-
-### Template Variables
-
-Available variables for path and filename patterns:
-
-- `{title}` - Sanitized page title
-- `{page-id}` - Notion page ID
-- `{database-name}` - Database title (for database pages)
-- `{type}` - Image type (icon, cover, block)
-- `{filename}` - Original filename
-- `{ext}` - File extension
-- `{index}` - Sequential number for duplicates
-- `{date}` - Current date or page creation date
-
-### Example Configurations
-
-#### Obsidian Vault Setup
-```json
-{
-  "output": {
-    "baseDir": "./vault",
-    "structure": {
-      "pages": {
-        "pattern": "{title}.md",
-        "directory": "."
-      },
-      "images": {
-        "directory": "assets",
-        "naming": {
-          "icon": "{title}-icon.{ext}",
-          "cover": "{title}-cover.{ext}",
-          "block": "{title}-{index}.{ext}"
-        }
-      },
-      "files": {
-        "directory": "attachments",
-        "pattern": "{title}-{filename}"
-      }
-    }
-  },
-  "frontmatter": {
-    "include": ["title", "tags", "created"],
-    "custom": {
-      "type": "note",
-      "vault": "main",
-      "source": "notion"
-    }
-  }
-}
-```
-
-**Result Structure:**
-```
-vault/
-├── Page Title.md
-├── Another Page.md
-├── assets/
-│   ├── Page Title-icon.png
-│   ├── Page Title-cover.jpg
-│   └── Page Title-1.png
-└── attachments/
-    └── Page Title-document.pdf
-```
-
-#### Folder Per Page Setup
-```json
-{
-  "output": {
-    "baseDir": "./output",
-    "structure": {
-      "pages": {
-        "pattern": "{title}.md",
-        "directory": "{title}"
-      },
-      "images": {
-        "directory": "{title}",
-        "naming": {
-          "icon": "icon.{ext}",
-          "cover": "cover.{ext}",
-          "block": "{index}.{ext}"
-        }
-      },
-      "files": {
-        "directory": "{title}",
-        "pattern": "{filename}"
-      }
-    }
-  },
-  "frontmatter": {
-    "include": ["title", "created"],
-    "custom": {
-      "folder": "{title}"
-    }
-  }
-}
-```
-
-**Result Structure:**
-```
-output/
-├── Page Title/
-│   ├── Page Title.md
-│   ├── icon.png
-│   ├── cover.jpg
-│   ├── 1.png
-│   └── document.pdf
-└── Another Page/
-    ├── Another Page.md
-    └── icon.png
-```
-
-#### Hugo Blog Setup
-```json
-{
-  "output": {
-    "baseDir": "./content",
-    "structure": {
-      "pages": {
-        "pattern": "index.md",
-        "directory": "posts/{title}"
-      },
-      "images": {
-        "directory": "posts/{title}/images",
-        "naming": {
-          "icon": "featured.{ext}",
-          "cover": "hero.{ext}",
-          "block": "img-{index}.{ext}"
-        }
-      }
-    }
-  },
-  "frontmatter": {
-    "include": ["title", "created"],
-    "custom": {
-      "draft": false,
-      "type": "post",
-      "layout": "single"
-    },
-    "dateFormat": "YYYY-MM-DDTHH:mm:ssZ"
-  }
-}
-```
-
-### Frontmatter Configuration
-
-**Include Fields:**
-- `title` - Page title
-- `created` - Creation date
-- `modified` / `updated` - Last modified date
-- `tags` - Page tags
-- Any other Notion property name
-
-**Custom Fields:**
-Add any key-value pairs to be included in all pages.
-
-**Date Format:**
-- `YYYY-MM-DD` (default) - ISO date format
-- Custom formats can be added
-
-**Boolean Format:**
-- `string` - Convert booleans to strings ("true"/"false")
-- `boolean` - Keep as boolean values
-
-### Default Configuration
-
-When no configuration file is provided, the tool uses these defaults (backward compatible):
-
-```json
-{
-  "output": {
-    "baseDir": "./output",
-    "structure": {
-      "pages": {
-        "pattern": "{title}.md",
-        "directory": "{database-name}"
-      },
-      "images": {
-        "directory": "images/{page-id}",
-        "naming": {
-          "icon": "icon.{ext}",
-          "cover": "cover.{ext}",
-          "block": "image-{index}.{ext}"
-        }
-      },
-      "files": {
-        "directory": "files/{page-id}",
-        "pattern": "{filename}"
-      }
-    }
-  },
-  "frontmatter": {
-    "include": ["title", "created", "tags"],
-    "custom": {},
-    "dateFormat": "YYYY-MM-DD",
-    "booleanFormat": "string"
-  },
-  "links": {
-    "strategy": "preserve",
-    "internal": {
-      "format": "preserve",
-      "fallback": "preserve"
-    },
-    "external": {
-      "preserve": true
-    }
-  }
-}
-```
-
-## Project Structure
-
-```
-src/
-├── types/
-│   ├── notion.ts          # Notion API interfaces (pages, databases, images)
-│   ├── markdown.ts        # Markdown conversion types
-│   ├── config.ts          # Configuration interfaces and types
-│   └── links.ts           # Link handling interfaces and types
-├── config/
-│   ├── config-loader.ts   # Configuration loading and validation
-│   ├── template-engine.ts # Template variable processing
-│   └── default-config.ts  # Default configuration values
-├── services/
-│   ├── notion-client.ts   # Main orchestrator & URL routing
-│   ├── notion-page.ts     # Page extraction service
-│   ├── notion-database.ts # Database extraction service
-│   ├── markdown-converter.ts # Main conversion service (config-aware)
-│   ├── image-downloader.ts # Image downloading service (config-aware)
-│   ├── file-downloader.ts # File attachment downloading service (config-aware)
-│   ├── link-registry.ts   # Link registry builder for internal link mapping (workflow-aware)
-│   ├── link-transformer.ts # Link transformation engine (with override support)
-│   ├── workflow-engine.ts # Enhanced workflow system orchestrator (NEW)
-│   └── link-override-manager.ts # Manual link mapping and override system (NEW)
-├── processors/
-│   ├── page-processor.ts  # Single page processing orchestration
-│   ├── database-processor.ts # Database batch processing orchestration
-│   └── converter-factory.ts # MarkdownConverter setup and configuration
-├── cli/
-│   ├── logger.ts          # Modern logging system with chalk, figures, and ora spinners ✨
-│   ├── progress-manager.ts # Structured operation tracking with real-time updates ✨
-│   ├── commander-setup.ts # Professional CLI argument parsing with Commander.js ✨
-│   ├── command-handlers.ts # Clean separation of CLI logic ✨
-│   ├── argument-parser.ts # Legacy CLI argument parsing (maintained for compatibility)
-│   └── progress-reporter.ts # Centralized progress reporting and statistics
-├── utils/
-│   ├── metadata-extractor.ts # Property extraction
-│   ├── markdown-blocks.ts # Block conversion utilities (link-aware)
-│   ├── image-manager.ts   # Image extraction and URL management
-│   ├── file-manager.ts    # File extraction and URL management
-│   ├── link-parser.ts     # Notion URL parsing and validation
-│   └── file-utils.ts      # File system utilities (sanitize, ensure dirs)
-└── index.ts              # Modern CLI entry point (26 lines, 80% reduction) ✨
-```
 
 ## Development
 
