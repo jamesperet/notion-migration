@@ -1,14 +1,17 @@
 import * as yaml from 'js-yaml';
-import { NotionPage, NotionImage } from '../types/notion';
+import { NotionPage, NotionImage, NotionFile } from '../types/notion';
 import { PageMetadata, MarkdownConversionOptions, ConvertedMarkdown } from '../types/markdown';
 import { extractMetadata } from '../utils/metadata-extractor';
 import { convertBlocksToMarkdown } from '../utils/markdown-blocks';
 import { ImageDownloader, ImageDownloadOptions } from './image-downloader';
+import { FileDownloader } from './file-downloader';
 
 export interface MarkdownConverterOptions {
   downloadImages?: boolean;
+  downloadFiles?: boolean;
   outputDir?: string;
   skipExistingImages?: boolean;
+  skipExistingFiles?: boolean;
 }
 
 export class MarkdownConverter {
@@ -19,6 +22,7 @@ export class MarkdownConverter {
   };
 
   private imageDownloader?: ImageDownloader;
+  private fileDownloader?: FileDownloader;
 
   setImageDownloader(outputDir: string, options?: Partial<ImageDownloadOptions>): void {
     this.imageDownloader = new ImageDownloader({
@@ -26,6 +30,10 @@ export class MarkdownConverter {
       skipExisting: options?.skipExisting ?? true,
       timeout: options?.timeout ?? 30000
     });
+  }
+
+  setFileDownloader(outputDir: string, skipExisting?: boolean): void {
+    this.fileDownloader = new FileDownloader(30000, skipExisting ?? true);
   }
 
   async convertPageToMarkdown(
@@ -36,6 +44,7 @@ export class MarkdownConverter {
     const finalOptions = { ...this.defaultOptions, ...options };
 
     let processedImages = page.images;
+    let processedFiles = page.files;
     let processedPage = { ...page };
 
     // Download images if requested
@@ -61,9 +70,19 @@ export class MarkdownConverter {
       }
     }
 
+    // Download files if requested
+    if (converterOptions?.downloadFiles && this.fileDownloader && converterOptions.outputDir) {
+      await this.fileDownloader.downloadFiles(processedFiles, converterOptions.outputDir, page.id);
+      processedPage.files = processedFiles;
+    }
+
     const metadata = this.extractMetadata(processedPage, finalOptions, processedImages);
     const frontMatter = this.generateYamlFrontMatter(metadata, finalOptions);
-    const content = this.convertBlocksToMarkdown(processedPage.blocks, processedImages);
+    const blocksContent = this.convertBlocksToMarkdown(processedPage.blocks, processedImages, processedFiles);
+
+    // Add page title as H1 if content doesn't start with a heading
+    const titleHeading = `# ${processedPage.title.trim()}`;
+    const content = blocksContent.trim() ? `${titleHeading}\n\n${blocksContent}` : titleHeading;
 
     const fullDocument = finalOptions.includeYamlFrontMatter
       ? `${frontMatter}\n\n${content}`
@@ -132,8 +151,8 @@ export class MarkdownConverter {
     return `---\n${yamlString}---`;
   }
 
-  convertBlocksToMarkdown(blocks: any[], images?: NotionImage[]): string {
-    return convertBlocksToMarkdown(blocks, 0, images);
+  convertBlocksToMarkdown(blocks: any[], images?: NotionImage[], files?: NotionFile[]): string {
+    return convertBlocksToMarkdown(blocks, 0, images, files);
   }
 
   async convertPageToMarkdownString(

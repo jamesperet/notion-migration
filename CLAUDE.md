@@ -5,18 +5,20 @@
 notion-migration/
 ├── src/
 │   ├── types/
-│   │   ├── notion.ts              # TypeScript interfaces for Notion data (pages & databases)
+│   │   ├── notion.ts              # TypeScript interfaces for Notion data (pages, databases, images & files)
 │   │   └── markdown.ts            # TypeScript interfaces for markdown conversion
 │   ├── services/
 │   │   ├── notion-client.ts       # Main orchestrator and URL routing service
 │   │   ├── notion-page.ts         # Page extraction service
 │   │   ├── notion-database.ts     # Database extraction service
 │   │   ├── markdown-converter.ts  # Main markdown conversion service
-│   │   └── image-downloader.ts    # Image downloading and management service
+│   │   ├── image-downloader.ts    # Image downloading and management service
+│   │   └── file-downloader.ts     # File attachment downloading service
 │   ├── utils/
 │   │   ├── metadata-extractor.ts  # Extract metadata from Notion properties
 │   │   ├── markdown-blocks.ts     # Convert Notion blocks to markdown
-│   │   └── image-manager.ts       # Image extraction and URL management
+│   │   ├── image-manager.ts       # Image extraction and URL management
+│   │   └── file-manager.ts        # File extraction and URL management
 │   └── index.ts                   # Main CLI entry point
 ├── output/                        # Generated markdown files directory
 ├── node_modules/                  # Dependencies
@@ -35,7 +37,8 @@ notion-migration/
 ### `src/types/notion.ts`
 - **NotionBlock**: Basic block structure with id, type, content, and optional children
 - **NotionImage**: Image metadata with original URL, local path, filename, and type
-- **NotionPage**: Complete page structure with metadata, blocks array, and images collection
+- **NotionFile**: File attachment metadata with original URL, local path, filename, type, and caption
+- **NotionPage**: Complete page structure with metadata, blocks array, images, and files collections
 - **NotionDatabase**: Database structure with metadata and pages array
 - **NotionDatabasePage**: Page summary within a database (without full content)
 - **NotionResult**: Union type for page or database results
@@ -63,7 +66,7 @@ notion-migration/
 - **extractCoverImage()**: Extracts page cover image
 - **extractPageIdFromUrl()**: Parses page URLs to get the page ID
 - Handles TypeScript union types from Notion API responses
-- Integrates with ImageManager for comprehensive image extraction
+- Integrates with ImageManager and FileManager for comprehensive asset extraction
 
 ### `src/services/notion-database.ts`
 - **NotionDatabaseService class**: Dedicated database extraction service
@@ -78,10 +81,11 @@ notion-migration/
 - **MarkdownConverter class**: Main orchestrator for markdown conversion
 - **convertPageToMarkdown()**: Converts NotionPage to structured markdown with options
 - **setImageDownloader()**: Configures image downloading with output directory and options
+- **setFileDownloader()**: Configures file downloading with output directory and options
 - **extractMetadata()**: Extracts structured metadata from Notion page properties
 - **generateYamlFrontMatter()**: Creates YAML front matter from metadata (includes image paths)
-- **convertBlocksToMarkdown()**: Converts Notion blocks to markdown content with local image paths
-- Integrates with ImageDownloader for automatic image processing
+- **convertBlocksToMarkdown()**: Converts Notion blocks to markdown content with local image and file paths
+- Integrates with ImageDownloader and FileDownloader for automatic asset processing
 
 ### `src/services/image-downloader.ts`
 - **ImageDownloader class**: HTTP-based image downloading service
@@ -90,6 +94,15 @@ notion-migration/
 - **ensureDirectoryExists()**: Creates organized directory structure for images
 - **getImageFormat()**: Detects image format from URL for proper file extensions
 - **generateImageFilename()**: Creates consistent filenames for different image types
+- Supports timeout configuration and existing file skip options
+
+### `src/services/file-downloader.ts`
+- **FileDownloader class**: HTTP-based file attachment downloading service
+- **downloadFile()**: Downloads individual files with error handling and retry logic
+- **downloadFiles()**: Batch downloads multiple files for a page
+- **ensureDirectoryExists()**: Creates organized directory structure for files
+- **getFileFormat()**: Detects file format from URL for proper file extensions
+- **generateFilename()**: Creates consistent filenames from URL, caption, or fallback names
 - Supports timeout configuration and existing file skip options
 
 ### `src/utils/image-manager.ts`
@@ -102,6 +115,17 @@ notion-migration/
 - **getImageLocalPath()**: Returns local paths for markdown generation
 - Tracks processed URLs to avoid duplicates
 
+### `src/utils/file-manager.ts`
+- **FileManager class**: Central coordinator for file operations
+- **createFileFromBlock()**: Converts file blocks to NotionFile objects
+- **createFileFromFileBlock()**: Extracts file attachment blocks
+- **createFileFromEmbed()**: Extracts files from embed blocks
+- **extractFilesFromBlocks()**: Recursively finds all files in block tree
+- **isFileEmbed()**: Detects file URLs in embed blocks
+- **generateFilename()**: Creates consistent filenames from URLs and captions
+- **findFileByOriginalUrl()**: URL-to-file mapping for path substitution
+- Tracks processed URLs to avoid duplicates
+
 ### `src/utils/metadata-extractor.ts`
 - **extractMetadata()**: Main function to extract structured metadata from NotionPage
 - **extractNotionProperties()**: Converts Notion properties to clean key-value pairs
@@ -109,27 +133,29 @@ notion-migration/
 - **formatDate()**: Normalizes dates to ISO format
 
 ### `src/utils/markdown-blocks.ts`
-- **convertBlocksToMarkdown()**: Main function for converting block arrays with image support
+- **convertBlocksToMarkdown()**: Main function for converting block arrays with image and file support
 - **convertSingleBlock()**: Handles individual block conversion with nesting
 - **convertImage()**: Converts image blocks with local path substitution
+- **convertEmbed()**: Converts embed and file blocks with local path substitution and captions
+- **convertBookmark()**: Improved bookmark conversion with domain-based titles and separate caption paragraphs
 - **convertRichText()**: Processes Notion rich text with formatting (bold, italic, links)
-- Supports all major block types: headings, lists, code, quotes, images, embeds, etc.
-- Automatically uses local image paths when available
+- Supports all major block types: headings, lists, code, quotes, images, files, embeds, etc.
+- Automatically uses local image and file paths when available
 
 ### `src/index.ts`
 - CLI entry point that takes any Notion URL as argument (page or database)
-- Supports image processing CLI flags: --skip-images, --skip-existing
+- Supports processing CLI flags: --skip-images, --skip-files, --skip-existing
 - Loads environment variables with dotenv
 - Creates NotionClient instance and extracts data using unified interface
 - Handles both page and database results with type checking
-- For pages: Converts to markdown and saves to output directory with optional image downloading
+- For pages: Converts to markdown with automatic H1 title and saves to output directory with optional image and file downloading
 - For databases: Lists all pages with URLs for manual conversion
 - Comprehensive error handling and argument validation
-- Progress reporting for image downloads
+- Progress reporting for image and file downloads
 
 ## Dependencies
 - `@notionhq/client` - Official Notion JavaScript SDK v5.1.0
-- `axios` - HTTP client for image downloads
+- `axios` - HTTP client for image and file downloads
 - `consola` - Beautiful console logger with fancy output
 - `dotenv` - Load environment variables from .env file
 - `js-yaml` + `@types/js-yaml` - YAML front matter generation
@@ -138,7 +164,8 @@ notion-migration/
 ## Scripts
 - `npm run dev <notion-url> [options]` - Run with ts-node for development (supports pages and databases)
   - `--skip-images` - Skip downloading images for faster processing
-  - `--skip-existing` - Skip downloading images that already exist locally
+  - `--skip-files` - Skip downloading files/attachments for faster processing
+  - `--skip-existing` - Skip downloading files that already exist locally
 - `npm run build` - Compile TypeScript to dist/
 - `npm start` - Run compiled JavaScript
 
@@ -154,7 +181,7 @@ Required in `.env`:
 - ✅ Recursive block fetching
 - ✅ TypeScript type safety with comprehensive interfaces
 - ✅ Error handling and logging
-- ✅ Markdown conversion with YAML front matter
+- ✅ Markdown conversion with YAML front matter and automatic H1 titles
 - ✅ File output to organized directory structure
 - ✅ Support for all major Notion block types
 - ✅ Metadata extraction from Notion properties
@@ -162,10 +189,12 @@ Required in `.env`:
 - ✅ Nested blocks and lists
 - ✅ **Progress tracking for large database extractions**
 - ✅ **Complete image handling system (icons, covers, block images)**
-- ✅ **Automatic image downloading with local path rewriting**
-- ✅ **CLI options for image processing control**
-- ✅ **Organized image directory structure (output/images/[page-id]/)**
-- ✅ **Error handling and retry logic for image downloads**
+- ✅ **Complete file attachment system (PDFs, documents, etc.)**
+- ✅ **Automatic image and file downloading with local path rewriting**
+- ✅ **CLI options for image and file processing control**
+- ✅ **Organized directory structure (output/images/[page-id]/, output/files/[page-id]/)**
+- ✅ **Error handling and retry logic for image and file downloads**
+- ✅ **Improved bookmark conversion with domain-based titles and caption paragraphs**
 - 🚧 No Obsidian integration yet
 - 🚧 No batch processing of database pages
 
@@ -190,13 +219,15 @@ The image handling system is now fully implemented with the following components
 #### **File Organization**
 ```
 output/
-├── pages/
-│   └── [sanitized-title].md
-└── images/
+├── [sanitized-title].md     # Markdown files
+├── images/
+│   └── [page-id]/
+│       ├── icon.[ext]       # Page icon
+│       ├── cover.[ext]      # Page cover
+│       └── image-N.[ext]    # Block images
+└── files/
     └── [page-id]/
-        ├── icon.[ext]      # Page icon
-        ├── cover.[ext]     # Page cover
-        └── image-N.[ext]   # Block images
+        └── file-N.[ext]     # File attachments
 ```
 
 #### **URL Path Management**
@@ -225,22 +256,74 @@ output/
 - **URL Deduplication**: Prevents downloading same image multiple times
 - **Format Detection**: Automatic file extension based on URL/headers
 
+## File Attachment Implementation Details
+
+### **Complete File System Architecture**
+The file attachment handling system is now fully implemented with the following components:
+
+#### **Core File Processing Flow**
+1. **Extraction**: `FileManager` extracts all files during page processing
+2. **Download**: `FileDownloader` downloads files with HTTP client and error handling
+3. **Organization**: Creates structured directories (`output/files/[page-id]/`)
+4. **Conversion**: `MarkdownConverter` updates page objects with local paths
+5. **Integration**: CLI provides user control and progress reporting
+
+#### **File Types Supported**
+- **File Blocks**: Direct file attachments in Notion (PDFs, documents, etc.)
+- **Embed Blocks**: File URLs embedded as embed blocks
+- **Document Formats**: PDFs, Word docs, Excel sheets, PowerPoint presentations
+- **Archive Formats**: ZIP, RAR, TAR, GZ files
+- **Text Files**: TXT and other text-based formats
+
+#### **URL Path Management**
+- Original Notion S3 URLs are replaced with relative local paths
+- Paths are portable across systems (using forward slashes)
+- Markdown references: `[filename.pdf](files/page-id/filename.pdf)`
+- Caption support: File blocks with captions show filename as link text
+
+#### **Error Handling & Resilience**
+- Graceful fallback when files can't be downloaded
+- Original URLs preserved if download fails
+- HTTP timeout and retry logic
+- Skip existing files option for incremental updates
+- User-Agent headers to prevent blocking
+
+#### **CLI Integration**
+- `--skip-files`: Fast processing without file downloads
+- `--skip-existing`: Incremental updates (skip existing files)
+- Progress reporting: "Files downloaded: X/Y"
+- File count and type reporting in console output
+
+#### **Improved Bookmark Conversion**
+- Domain-based titles when bookmark metadata is unavailable
+- Separate caption paragraphs for descriptions
+- Structure: `[Domain.com](URL)` followed by `Caption Text` paragraph
+
+### **Technical Implementation Notes**
+- **TypeScript**: Full type safety with `NotionFile` interface
+- **Async Processing**: Parallel file downloads within pages
+- **Memory Efficient**: Streaming downloads for large files
+- **URL Deduplication**: Prevents downloading same file multiple times
+- **Format Detection**: Automatic file extension based on URL/headers
+- **Filename Generation**: Smart filename creation from URLs, captions, or fallbacks
+
 ## Next Development Steps
 1. Add batch processing for database pages (convert multiple pages at once)
-2. Create Obsidian vault integration with proper image linking
+2. Create Obsidian vault integration with proper image and file linking
 3. Add filtering and sorting options for database queries
 4. Implement advanced configuration file support
 5. Add support for database views and filters
-6. Add support for other media types (videos, files, attachments)
+6. Add support for other media types (videos, audio files, etc.)
 7. Implement image optimization and format conversion
-8. Add progress bars for large image download operations
+8. Add progress bars for large download operations
 
 ## Architecture Notes
-- **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, and image handling
+- **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, image handling, and file handling
 - **URL routing**: Intelligent detection of content type based on API responses
 - **Pagination handling**: Robust support for large databases with progress tracking
-- **Image management**: Comprehensive system for extracting, downloading, and organizing images
+- **Asset management**: Comprehensive system for extracting, downloading, and organizing images and files
 - **Type safety**: Comprehensive TypeScript interfaces for all Notion data structures
-- **Error handling**: Graceful handling of permissions, API limits, invalid URLs, and image download failures
+- **Error handling**: Graceful handling of permissions, API limits, invalid URLs, and download failures
 - **Extensibility**: Modular design allows easy addition of new services and converters
 - **Path management**: Relative path conversion for portable markdown files
+- **Content fidelity**: Improved block conversion maintaining structure and improving readability

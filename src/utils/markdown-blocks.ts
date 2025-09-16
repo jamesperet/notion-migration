@@ -1,13 +1,13 @@
-import { NotionBlock, NotionImage } from '../types/notion';
+import { NotionBlock, NotionImage, NotionFile } from '../types/notion';
 
-export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0, images: NotionImage[] = []): string {
+export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = []): string {
   return blocks
-    .map(block => convertSingleBlock(block, indentLevel, images))
+    .map(block => convertSingleBlock(block, indentLevel, images, files))
     .filter(content => content.trim().length > 0)
     .join('\n\n');
 }
 
-function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionImage[] = []): string {
+function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionImage[] = [], files: NotionFile[] = []): string {
   const indent = '  '.repeat(indentLevel);
   let content = '';
 
@@ -63,7 +63,7 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
     case 'embed':
     case 'video':
     case 'file':
-      content = convertEmbed(block);
+      content = convertEmbed(block, files);
       break;
 
     case 'bookmark':
@@ -80,7 +80,7 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionI
   }
 
   if (block.children && block.children.length > 0) {
-    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1, images);
+    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1, images, files);
     if (childrenContent.trim()) {
       content += '\n\n' + childrenContent;
     }
@@ -157,15 +157,81 @@ function convertImage(block: NotionBlock, images: NotionImage[] = []): string {
   return `![${caption}](${displayUrl})`;
 }
 
-function convertEmbed(block: NotionBlock): string {
-  const url = block.content?.url || block.content?.external?.url || '';
-  return `[Embedded Content](${url})`;
+function convertEmbed(block: NotionBlock, files: NotionFile[] = []): string {
+  let url = block.content?.url || block.content?.external?.url || '';
+
+  if (block.content?.file?.url) {
+    url = block.content.file.url;
+  }
+
+  // Find local path for this file
+  const file = files.find(f => f.original_url === url);
+  const displayUrl = file?.local_path || url;
+
+  // Get caption if available
+  let caption = '';
+  if (block.content?.caption) {
+    caption = convertRichText(block.content.caption);
+  }
+
+  // Use filename if no caption and we have a local file
+  if (!caption && file) {
+    caption = file.filename;
+  }
+
+  // Fallback caption
+  if (!caption) {
+    if (block.type === 'file') {
+      caption = 'File';
+    } else {
+      caption = 'Embedded Content';
+    }
+  }
+
+  return `[${caption}](${displayUrl})`;
 }
 
 function convertBookmark(block: NotionBlock): string {
   const url = block.content?.url || '';
-  const caption = block.content?.caption ? convertRichText(block.content.caption) : url;
-  return `[${caption}](${url})`;
+
+  // Try to get title from bookmark data
+  let title = '';
+  let caption = '';
+
+  // Look for the main title
+  if (block.content?.title && block.content.title.length > 0) {
+    title = convertRichText(block.content.title);
+  }
+
+  // Get the caption (user-entered description)
+  if (block.content?.caption && block.content.caption.length > 0) {
+    caption = convertRichText(block.content.caption);
+  }
+
+  // If no title found but have caption, use caption as both title and description
+  if (!title && caption) {
+    // For bookmarks without extracted titles, we'll use the URL domain as the title
+    try {
+      const domain = new URL(url).hostname.replace('www.', '');
+      title = domain.charAt(0).toUpperCase() + domain.slice(1);
+    } catch {
+      title = caption;
+    }
+  }
+
+  // Fallback to URL if nothing else
+  if (!title) {
+    title = url;
+  }
+
+  // Create the output: link + optional caption paragraph
+  let result = `[${title}](${url})`;
+
+  if (caption && caption !== title) {
+    result += `\n\n${caption}`;
+  }
+
+  return result;
 }
 
 function convertTable(block: NotionBlock): string {

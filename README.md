@@ -37,26 +37,34 @@ npm run dev <notion-page-url> [options]
 
 **Options:**
 - `--skip-images` - Skip downloading images for faster processing
-- `--skip-existing` - Skip downloading images that already exist locally
+- `--skip-files` - Skip downloading files/attachments for faster processing
+- `--skip-existing` - Skip downloading files that already exist locally
 
 Examples:
 ```bash
-# Download all images (default)
+# Download all images and files (default)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc
 
 # Skip image downloading for faster processing
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-images
 
-# Skip existing images (incremental updates)
+# Skip file downloading for faster processing
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-files
+
+# Skip downloading files that already exist (incremental updates)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-existing
+
+# Process only content (no downloads)
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-images --skip-files
 ```
 
 The tool will:
 1. Extract the complete page content from Notion
 2. Download all images (icons, covers, block images) to organized directories
-3. Convert all blocks to markdown format with local image paths
-4. Generate YAML front matter with page metadata and image paths
-5. Save the markdown file to the `output/` directory
+3. Download all files and attachments (PDFs, documents, etc.) to organized directories
+4. Convert all blocks to markdown format with local image and file paths
+5. Generate YAML front matter with page metadata and image paths
+6. Save the markdown file to the `output/` directory
 
 ### Databases
 Extract all pages from a Notion database:
@@ -92,8 +100,9 @@ For databases, the tool will:
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
 - **Automatic URL detection** - Intelligently detects page vs database URLs
 - **Comprehensive image handling** - Downloads icons, covers, and block images
-- **Image organization** - Creates organized directory structure (`output/images/[page-id]/`)
-- **Local path conversion** - Rewrites image URLs to use local file paths in markdown
+- **File attachment support** - Downloads PDFs, documents, and other attachments
+- **Organized file structure** - Creates directories (`output/images/[page-id]/`, `output/files/[page-id]/`)
+- **Local path conversion** - Rewrites image and file URLs to use local file paths in markdown
 - **Markdown conversion** - Converts all major Notion block types to markdown
 - **YAML front matter** - Generates structured metadata headers with image paths
 - **Rich text support** - Preserves bold, italic, strikethrough, code, and links
@@ -113,6 +122,7 @@ For databases, the tool will:
 - Code blocks with syntax highlighting
 - Quotes and callouts
 - Images and embeds
+- File attachments (PDFs, documents, etc.)
 - Bookmarks and links
 - Dividers
 - Tables (basic support)
@@ -122,7 +132,7 @@ For databases, the tool will:
 - Obsidian vault integration
 - Advanced filtering and sorting for database queries
 - Image optimization and format conversion
-- Support for other media types (videos, files, etc.)
+- Support for other media types (videos, audio files, etc.)
 
 ## Output Example
 
@@ -146,6 +156,8 @@ This is a paragraph with **bold text**, *italic text*, and [a link](https://exam
 
 ![Caption text](images/abc123def456/image-1.jpg)
 
+[Document Title](files/abc123def456/document.pdf)
+
 ## Code Example
 
 ```javascript
@@ -164,15 +176,22 @@ The tool creates an organized output structure:
 output/
 ├── my-notion-page.md
 ├── another-page.md
-└── images/
+├── images/
+│   ├── abc123def456/          # Page ID folder
+│   │   ├── icon.png           # Page icon
+│   │   ├── cover.jpg          # Page cover
+│   │   ├── image-1.jpg        # Block images
+│   │   └── image-2.png
+│   └── def456abc123/          # Another page
+│       ├── icon.svg
+│       └── image-1.gif
+└── files/
     ├── abc123def456/          # Page ID folder
-    │   ├── icon.png           # Page icon
-    │   ├── cover.jpg          # Page cover
-    │   ├── image-1.jpg        # Block images
-    │   └── image-2.png
+    │   ├── document.pdf       # File attachments
+    │   ├── spreadsheet.xlsx
+    │   └── archive.zip
     └── def456abc123/          # Another page
-        ├── icon.svg
-        └── image-1.gif
+        └── presentation.pptx
 ```
 
 ## Project Structure
@@ -187,11 +206,13 @@ src/
 │   ├── notion-page.ts     # Page extraction service
 │   ├── notion-database.ts # Database extraction service
 │   ├── markdown-converter.ts # Main conversion service
-│   └── image-downloader.ts # Image downloading service
+│   ├── image-downloader.ts # Image downloading service
+│   └── file-downloader.ts # File attachment downloading service
 ├── utils/
 │   ├── metadata-extractor.ts # Property extraction
 │   ├── markdown-blocks.ts # Block conversion utilities
-│   └── image-manager.ts   # Image extraction and URL management
+│   ├── image-manager.ts   # Image extraction and URL management
+│   └── file-manager.ts    # File extraction and URL management
 └── index.ts              # CLI entry point
 ```
 

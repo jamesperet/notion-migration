@@ -9,7 +9,9 @@ dotenv.config();
 
 interface CLIOptions {
   downloadImages: boolean;
+  downloadFiles: boolean;
   skipExistingImages: boolean;
+  skipExistingFiles: boolean;
 }
 
 function parseArguments(): { url: string; options: CLIOptions } {
@@ -17,18 +19,20 @@ function parseArguments(): { url: string; options: CLIOptions } {
 
   if (args.length === 0) {
     consola.error('Please provide a Notion page URL as an argument');
-    consola.info('Usage: npm run dev <notion-page-url> [--skip-images] [--images-only] [--skip-existing]');
+    consola.info('Usage: npm run dev <notion-page-url> [options]');
     consola.info('Options:');
     consola.info('  --skip-images      Skip downloading images (faster processing)');
-    consola.info('  --images-only      Only download images, skip if already exists');
-    consola.info('  --skip-existing    Skip downloading images that already exist locally');
+    consola.info('  --skip-files       Skip downloading files/attachments');
+    consola.info('  --skip-existing    Skip downloading files that already exist locally');
     process.exit(1);
   }
 
   const url = args[0];
   const options: CLIOptions = {
     downloadImages: !args.includes('--skip-images'),
-    skipExistingImages: args.includes('--skip-existing')
+    downloadFiles: !args.includes('--skip-files'),
+    skipExistingImages: args.includes('--skip-existing'),
+    skipExistingFiles: args.includes('--skip-existing')
   };
 
   return { url, options };
@@ -64,10 +68,20 @@ async function main() {
         consola.info('Image downloading disabled');
       }
 
+      // Set up file downloader if downloading files
+      if (options.downloadFiles) {
+        converter.setFileDownloader(outputDir, options.skipExistingFiles);
+        consola.info('File downloading enabled');
+      } else {
+        consola.info('File downloading disabled');
+      }
+
       const converterOptions: MarkdownConverterOptions = {
         downloadImages: options.downloadImages,
+        downloadFiles: options.downloadFiles,
         outputDir: outputDir,
-        skipExistingImages: options.skipExistingImages
+        skipExistingImages: options.skipExistingImages,
+        skipExistingFiles: options.skipExistingFiles
       };
 
       const convertedResult = await converter.convertPageToMarkdown(result, undefined, converterOptions);
@@ -89,6 +103,16 @@ async function main() {
           const processedImages = convertedResult.processedPage.images || [];
           const downloadedImages = processedImages.filter((img: any) => img.local_path);
           consola.success(`Images downloaded: ${downloadedImages.length}/${result.images.length}`);
+        }
+      }
+
+      if (result.files && result.files.length > 0) {
+        consola.info(`Files found: ${result.files.length}`);
+
+        if (options.downloadFiles && convertedResult.processedPage) {
+          const processedFiles = convertedResult.processedPage.files || [];
+          const downloadedFiles = processedFiles.filter((file: any) => file.local_path);
+          consola.success(`Files downloaded: ${downloadedFiles.length}/${result.files.length}`);
         }
       }
     } else {

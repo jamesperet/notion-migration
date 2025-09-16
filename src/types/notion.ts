@@ -14,6 +14,16 @@ export interface NotionImage {
   format?: string;
 }
 
+export interface NotionFile {
+  id: string;
+  original_url: string;
+  local_path?: string;
+  filename: string;
+  type: 'file' | 'embed';
+  caption?: string;
+  format?: string;
+}
+
 export interface NotionPage {
   id: string;
   title: string;
@@ -25,6 +35,7 @@ export interface NotionPage {
   icon?: NotionImage;
   cover?: NotionImage;
   images: NotionImage[];
+  files: NotionFile[];
 }
 
 export interface NotionDatabase {

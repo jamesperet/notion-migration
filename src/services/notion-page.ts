@@ -1,21 +1,25 @@
 import { Client } from '@notionhq/client';
 import { consola } from 'consola';
-import { NotionPage, NotionBlock, NotionImage } from '../types/notion';
+import { NotionPage, NotionBlock, NotionImage, NotionFile } from '../types/notion';
 import { ImageManager } from '../utils/image-manager';
+import { FileManager } from '../utils/file-manager';
 
 export class NotionPageService {
   private imageManager: ImageManager;
+  private fileManager: FileManager;
 
   constructor(private client: Client) {
     this.imageManager = new ImageManager();
+    this.fileManager = new FileManager();
   }
 
   async extractPageFromUrl(url: string): Promise<NotionPage> {
     const pageId = this.extractPageIdFromUrl(url);
     consola.info(`Extracting page: ${pageId}`);
 
-    // Reset image manager for new page
+    // Reset managers for new page
     this.imageManager.reset();
+    this.fileManager.reset();
 
     const [pageDetails, blocks] = await Promise.all([
       this.client.pages.retrieve({ page_id: pageId }),
@@ -28,6 +32,9 @@ export class NotionPageService {
 
     // Extract images from blocks
     const blockImages = this.imageManager.extractImagesFromBlocks(blocks);
+
+    // Extract files from blocks
+    const blockFiles = this.fileManager.extractFilesFromBlocks(blocks);
 
     // Extract icon and cover images
     const iconImage = this.extractIconImage(pageDetails, pageId);
@@ -48,10 +55,12 @@ export class NotionPageService {
       blocks: blocks,
       icon: iconImage,
       cover: coverImage,
-      images: allImages
+      images: allImages,
+      files: blockFiles
     };
 
-    consola.success(`Extracted page: ${page.title} (${allImages.length} images found)`);
+
+    consola.success(`Extracted page: ${page.title} (${allImages.length} images, ${blockFiles.length} files found)`);
     return page;
   }
 
