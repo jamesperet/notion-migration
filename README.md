@@ -186,7 +186,8 @@ output/
 - **CLI options** - Flexible image processing control
 - **Error handling** - Graceful fallbacks for failed image downloads
 - **Type safety** - Full TypeScript support with comprehensive interfaces
-- **Modular architecture** - Clean separation between services
+- **Modular architecture** - Clean separation between services with processor-based orchestration
+- **Refactored CLI** - 79% reduction in main file size with focused, testable modules
 
 ### 📝 Supported Block Types
 - Headings (H1, H2, H3)
@@ -281,12 +282,20 @@ src/
 │   ├── markdown-converter.ts # Main conversion service
 │   ├── image-downloader.ts # Image downloading service
 │   └── file-downloader.ts # File attachment downloading service
+├── processors/
+│   ├── page-processor.ts  # Single page processing orchestration
+│   ├── database-processor.ts # Database batch processing orchestration
+│   └── converter-factory.ts # MarkdownConverter setup and configuration
+├── cli/
+│   ├── argument-parser.ts # CLI argument parsing and validation
+│   └── progress-reporter.ts # Centralized progress reporting and statistics
 ├── utils/
 │   ├── metadata-extractor.ts # Property extraction
 │   ├── markdown-blocks.ts # Block conversion utilities
 │   ├── image-manager.ts   # Image extraction and URL management
-│   └── file-manager.ts    # File extraction and URL management
-└── index.ts              # CLI entry point
+│   ├── file-manager.ts    # File extraction and URL management
+│   └── file-utils.ts      # File system utilities (sanitize, ensure dirs)
+└── index.ts              # Slim CLI orchestrator (54 lines)
 ```
 
 ## Development
@@ -312,7 +321,8 @@ This tool is designed to be extensible. Key areas for contribution:
 1. **New block types** - Add support in `src/utils/markdown-blocks.ts`
 2. **Property types** - Extend `src/utils/metadata-extractor.ts`
 3. **Output formats** - Create new converters alongside the markdown service
-4. **Batch processing** - Add multi-page support to the CLI
+4. **New processors** - Add specialized processors in `src/processors/`
+5. **CLI enhancements** - Extend argument parsing and progress reporting
 
 ## License
 

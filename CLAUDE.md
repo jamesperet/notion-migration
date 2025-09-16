@@ -14,12 +14,20 @@ notion-migration/
 │   │   ├── markdown-converter.ts  # Main markdown conversion service
 │   │   ├── image-downloader.ts    # Image downloading and management service
 │   │   └── file-downloader.ts     # File attachment downloading service
+│   ├── processors/
+│   │   ├── page-processor.ts      # Single page processing orchestration
+│   │   ├── database-processor.ts  # Database batch processing orchestration
+│   │   └── converter-factory.ts   # MarkdownConverter setup and configuration
+│   ├── cli/
+│   │   ├── argument-parser.ts     # CLI argument parsing and validation
+│   │   └── progress-reporter.ts   # Centralized progress reporting and statistics
 │   ├── utils/
 │   │   ├── metadata-extractor.ts  # Extract metadata from Notion properties
 │   │   ├── markdown-blocks.ts     # Convert Notion blocks to markdown
 │   │   ├── image-manager.ts       # Image extraction and URL management
-│   │   └── file-manager.ts        # File extraction and URL management
-│   └── index.ts                   # Main CLI entry point
+│   │   ├── file-manager.ts        # File extraction and URL management
+│   │   └── file-utils.ts          # File system utilities (sanitize, ensure dirs)
+│   └── index.ts                   # Slim CLI orchestrator (54 lines)
 ├── output/                        # Generated markdown files directory
 ├── node_modules/                  # Dependencies
 ├── .env                          # Environment variables (gitignored)
@@ -142,16 +150,52 @@ notion-migration/
 - Supports all major block types: headings, lists, code, quotes, images, files, embeds, etc.
 - Automatically uses local image and file paths when available
 
-### `src/index.ts`
-- CLI entry point that takes any Notion URL as argument (page or database)
-- Supports processing CLI flags: --skip-images, --skip-files, --skip-existing
-- Loads environment variables with dotenv
-- Creates NotionClient instance and extracts data using unified interface
-- Handles both page and database results with type checking
-- For pages: Converts to markdown with automatic H1 title and saves to output directory with optional image and file downloading
-- For databases: Lists all pages with URLs for manual conversion
-- Comprehensive error handling and argument validation
-- Progress reporting for image and file downloads
+### `src/cli/argument-parser.ts`
+- **parseArguments()**: CLI argument parsing with validation and help text
+- **CLIOptions interface**: Typed configuration options for processing
+- **ParsedArguments interface**: Return type with URL and options
+- Supports all CLI flags: --skip-images, --skip-files, --skip-existing, --download-all-pages
+- Clean error messages and usage instructions
+
+### `src/cli/progress-reporter.ts`
+- **ProgressReporter class**: Centralized progress reporting and statistics
+- **ProcessingStats interface**: Structured statistics for batch processing
+- Consistent reporting methods for page processing, batch operations, and file downloads
+- Status reporting for images, files, and processing progress
+- Database extraction summary and final statistics
+
+### `src/processors/page-processor.ts`
+- **PageProcessor class**: Single page processing orchestration
+- **processPage()**: Complete page processing with download management
+- **PageProcessingResult interface**: Return statistics for processed page
+- Integrates with ConverterFactory for consistent converter setup
+- Handles file output and progress reporting
+
+### `src/processors/database-processor.ts`
+- **DatabaseProcessor class**: Database batch processing orchestration
+- **processDatabasePages()**: Complete database processing with pagination
+- Creates organized directory structure for database pages
+- Comprehensive error handling with continued processing
+- Batch statistics tracking and final reporting
+
+### `src/processors/converter-factory.ts`
+- **ConverterFactory class**: MarkdownConverter setup and configuration
+- **createConverter()**: Creates configured MarkdownConverter instances
+- **createConverterOptions()**: Generates MarkdownConverterOptions from CLI options
+- Eliminates code duplication between page and database processors
+- Centralized downloader configuration
+
+### `src/utils/file-utils.ts`
+- **ensureDirectoryExists()**: Creates directories recursively if they don't exist
+- **sanitizeFilename()**: Cleans filenames for cross-platform compatibility
+- Extracted utilities used across multiple modules
+
+### `src/index.ts` (Refactored)
+- **Slim orchestrator (54 lines)**: 79% reduction from original 264 lines
+- CLI entry point that delegates to specialized processors
+- Environment variable loading and validation
+- Error handling and exit code management
+- Clean separation between CLI concerns and business logic
 
 ## Dependencies
 - `@notionhq/client` - Official Notion JavaScript SDK v5.1.0
@@ -179,6 +223,7 @@ Required in `.env`:
 - ✅ **Database extraction with full pagination support**
 - ✅ **Automatic URL type detection (page vs database)**
 - ✅ **Modular service architecture with clean separation**
+- ✅ **Refactored modular CLI architecture (79% reduction in main file size)**
 - ✅ Recursive block fetching
 - ✅ TypeScript type safety with comprehensive interfaces
 - ✅ Error handling and logging
@@ -197,6 +242,8 @@ Required in `.env`:
 - ✅ **Error handling and retry logic for image and file downloads**
 - ✅ **Improved bookmark conversion with domain-based titles and caption paragraphs**
 - ✅ **Database batch processing with --download-all-pages flag**
+- ✅ **Centralized progress reporting and statistics tracking**
+- ✅ **Processor-based architecture with single responsibility modules**
 - 🚧 No Obsidian integration yet
 
 ## Image Handling Implementation Details
@@ -319,6 +366,9 @@ The file attachment handling system is now fully implemented with the following 
 
 ## Architecture Notes
 - **Service-oriented design**: Clean separation between page extraction, database extraction, markdown conversion, image handling, and file handling
+- **Processor-based architecture**: Dedicated processors for page and database operations with single responsibility
+- **CLI separation**: Clean separation between CLI concerns (argument parsing, progress reporting) and business logic
+- **Factory pattern**: ConverterFactory eliminates duplication and centralizes converter configuration
 - **URL routing**: Intelligent detection of content type based on API responses
 - **Pagination handling**: Robust support for large databases with progress tracking
 - **Asset management**: Comprehensive system for extracting, downloading, and organizing images and files
@@ -327,3 +377,4 @@ The file attachment handling system is now fully implemented with the following 
 - **Extensibility**: Modular design allows easy addition of new services and converters
 - **Path management**: Relative path conversion for portable markdown files
 - **Content fidelity**: Improved block conversion maintaining structure and improving readability
+- **Maintainability**: 79% reduction in main file size with focused, testable modules
