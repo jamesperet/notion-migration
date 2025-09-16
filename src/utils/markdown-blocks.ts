@@ -1,13 +1,13 @@
-import { NotionBlock } from '../types/notion';
+import { NotionBlock, NotionImage } from '../types/notion';
 
-export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0): string {
+export function convertBlocksToMarkdown(blocks: NotionBlock[], indentLevel = 0, images: NotionImage[] = []): string {
   return blocks
-    .map(block => convertSingleBlock(block, indentLevel))
+    .map(block => convertSingleBlock(block, indentLevel, images))
     .filter(content => content.trim().length > 0)
     .join('\n\n');
 }
 
-function convertSingleBlock(block: NotionBlock, indentLevel = 0): string {
+function convertSingleBlock(block: NotionBlock, indentLevel = 0, images: NotionImage[] = []): string {
   const indent = '  '.repeat(indentLevel);
   let content = '';
 
@@ -57,7 +57,7 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0): string {
       break;
 
     case 'image':
-      content = convertImage(block);
+      content = convertImage(block, images);
       break;
 
     case 'embed':
@@ -80,7 +80,7 @@ function convertSingleBlock(block: NotionBlock, indentLevel = 0): string {
   }
 
   if (block.children && block.children.length > 0) {
-    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1);
+    const childrenContent = convertBlocksToMarkdown(block.children, indentLevel + 1, images);
     if (childrenContent.trim()) {
       content += '\n\n' + childrenContent;
     }
@@ -135,7 +135,7 @@ function convertCallout(block: NotionBlock): string {
   return `> ${icon} ${text}`;
 }
 
-function convertImage(block: NotionBlock): string {
+function convertImage(block: NotionBlock, images: NotionImage[] = []): string {
   const imageData = block.content;
   let url = '';
   let caption = '';
@@ -150,7 +150,11 @@ function convertImage(block: NotionBlock): string {
     caption = convertRichText(imageData.caption);
   }
 
-  return `![${caption}](${url})`;
+  // Find local path for this image
+  const image = images.find(img => img.original_url === url);
+  const displayUrl = image?.local_path || url;
+
+  return `![${caption}](${displayUrl})`;
 }
 
 function convertEmbed(block: NotionBlock): string {

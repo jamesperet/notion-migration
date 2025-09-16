@@ -1,8 +1,15 @@
 import * as yaml from 'js-yaml';
-import { NotionPage } from '../types/notion';
+import { NotionPage, NotionImage } from '../types/notion';
 import { PageMetadata, MarkdownConversionOptions, ConvertedMarkdown } from '../types/markdown';
 import { extractMetadata } from '../utils/metadata-extractor';
 import { convertBlocksToMarkdown } from '../utils/markdown-blocks';
+import { ImageDownloader, ImageDownloadOptions } from './image-downloader';
+
+export interface MarkdownConverterOptions {
+  downloadImages?: boolean;
+  outputDir?: string;
+  skipExistingImages?: boolean;
+}
 
 export class MarkdownConverter {
   private defaultOptions: MarkdownConversionOptions = {
@@ -11,15 +18,52 @@ export class MarkdownConverter {
     includeTimestamps: true,
   };
 
-  convertPageToMarkdown(
+  private imageDownloader?: ImageDownloader;
+
+  setImageDownloader(outputDir: string, options?: Partial<ImageDownloadOptions>): void {
+    this.imageDownloader = new ImageDownloader({
+      outputDir,
+      skipExisting: options?.skipExisting ?? true,
+      timeout: options?.timeout ?? 30000
+    });
+  }
+
+  async convertPageToMarkdown(
     page: NotionPage,
-    options?: Partial<MarkdownConversionOptions>
-  ): ConvertedMarkdown {
+    options?: Partial<MarkdownConversionOptions>,
+    converterOptions?: MarkdownConverterOptions
+  ): Promise<ConvertedMarkdown> {
     const finalOptions = { ...this.defaultOptions, ...options };
 
-    const metadata = this.extractMetadata(page, finalOptions);
+    let processedImages = page.images;
+    let processedPage = { ...page };
+
+    // Download images if requested
+    if (converterOptions?.downloadImages && this.imageDownloader) {
+      processedImages = await this.imageDownloader.downloadImages(page.images, page.id);
+
+      // Update page object with downloaded image paths
+      processedPage.images = processedImages;
+
+      // Update icon and cover with local paths
+      if (page.icon) {
+        const downloadedIcon = processedImages.find(img => img.id === page.icon!.id);
+        if (downloadedIcon?.local_path) {
+          processedPage.icon = { ...page.icon, local_path: downloadedIcon.local_path };
+        }
+      }
+
+      if (page.cover) {
+        const downloadedCover = processedImages.find(img => img.id === page.cover!.id);
+        if (downloadedCover?.local_path) {
+          processedPage.cover = { ...page.cover, local_path: downloadedCover.local_path };
+        }
+      }
+    }
+
+    const metadata = this.extractMetadata(processedPage, finalOptions, processedImages);
     const frontMatter = this.generateYamlFrontMatter(metadata, finalOptions);
-    const content = this.convertBlocksToMarkdown(page.blocks);
+    const content = this.convertBlocksToMarkdown(processedPage.blocks, processedImages);
 
     const fullDocument = finalOptions.includeYamlFrontMatter
       ? `${frontMatter}\n\n${content}`
@@ -28,15 +72,27 @@ export class MarkdownConverter {
     return {
       frontMatter,
       content,
-      fullDocument
+      fullDocument,
+      processedPage // Return the updated page object
     };
   }
 
   extractMetadata(
     page: NotionPage,
-    options?: Partial<MarkdownConversionOptions>
+    options?: Partial<MarkdownConversionOptions>,
+    images?: NotionImage[]
   ): PageMetadata {
-    return extractMetadata(page, options);
+    const metadata = extractMetadata(page, options);
+
+    // Add image metadata (icon and cover)
+    if (page.icon?.local_path) {
+      metadata.icon = page.icon.local_path;
+    }
+    if (page.cover?.local_path) {
+      metadata.cover = page.cover.local_path;
+    }
+
+    return metadata;
   }
 
   generateYamlFrontMatter(
@@ -76,15 +132,16 @@ export class MarkdownConverter {
     return `---\n${yamlString}---`;
   }
 
-  convertBlocksToMarkdown(blocks: any[]): string {
-    return convertBlocksToMarkdown(blocks);
+  convertBlocksToMarkdown(blocks: any[], images?: NotionImage[]): string {
+    return convertBlocksToMarkdown(blocks, 0, images);
   }
 
-  convertPageToMarkdownString(
+  async convertPageToMarkdownString(
     page: NotionPage,
-    options?: Partial<MarkdownConversionOptions>
-  ): string {
-    const result = this.convertPageToMarkdown(page, options);
+    options?: Partial<MarkdownConversionOptions>,
+    converterOptions?: MarkdownConverterOptions
+  ): Promise<string> {
+    const result = await this.convertPageToMarkdown(page, options, converterOptions);
     return result.fullDocument;
   }
 }

@@ -21,4 +21,5 @@ export interface ConvertedMarkdown {
   frontMatter: string;
   content: string;
   fullDocument: string;
+  processedPage?: any; // Optional processed page with updated image paths
 }

@@ -32,19 +32,31 @@ A comprehensive TypeScript tool for converting Notion pages and databases to mar
 ### Individual Pages
 Convert a Notion page to markdown:
 ```bash
-npm run dev <notion-page-url>
+npm run dev <notion-page-url> [options]
 ```
 
-Example:
+**Options:**
+- `--skip-images` - Skip downloading images for faster processing
+- `--skip-existing` - Skip downloading images that already exist locally
+
+Examples:
 ```bash
+# Download all images (default)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc
+
+# Skip image downloading for faster processing
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-images
+
+# Skip existing images (incremental updates)
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-existing
 ```
 
 The tool will:
 1. Extract the complete page content from Notion
-2. Convert all blocks to markdown format
-3. Generate YAML front matter with page metadata
-4. Save the markdown file to the `output/` directory
+2. Download all images (icons, covers, block images) to organized directories
+3. Convert all blocks to markdown format with local image paths
+4. Generate YAML front matter with page metadata and image paths
+5. Save the markdown file to the `output/` directory
 
 ### Databases
 Extract all pages from a Notion database:
@@ -79,14 +91,19 @@ For databases, the tool will:
 - **Complete page extraction** - Recursively fetches all blocks including nested children
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
 - **Automatic URL detection** - Intelligently detects page vs database URLs
+- **Comprehensive image handling** - Downloads icons, covers, and block images
+- **Image organization** - Creates organized directory structure (`output/images/[page-id]/`)
+- **Local path conversion** - Rewrites image URLs to use local file paths in markdown
 - **Markdown conversion** - Converts all major Notion block types to markdown
-- **YAML front matter** - Generates structured metadata headers
+- **YAML front matter** - Generates structured metadata headers with image paths
 - **Rich text support** - Preserves bold, italic, strikethrough, code, and links
 - **Nested content** - Handles nested lists, blocks, and hierarchies
 - **Property extraction** - Converts all Notion property types to metadata
 - **File organization** - Sanitized filenames and organized output directory
+- **CLI options** - Flexible image processing control
+- **Error handling** - Graceful fallbacks for failed image downloads
 - **Type safety** - Full TypeScript support with comprehensive interfaces
-- **Modular architecture** - Clean separation between page and database services
+- **Modular architecture** - Clean separation between services
 
 ### 📝 Supported Block Types
 - Headings (H1, H2, H3)
@@ -102,17 +119,20 @@ For databases, the tool will:
 
 ### 🚧 Planned Features
 - Batch processing of database pages
-- Media file downloads
 - Obsidian vault integration
 - Advanced filtering and sorting for database queries
+- Image optimization and format conversion
+- Support for other media types (videos, files, etc.)
 
 ## Output Example
 
-Generated markdown files include YAML front matter with extracted metadata:
+Generated markdown files include YAML front matter with extracted metadata and image paths:
 
 ```markdown
 ---
 title: My Notion Page
+icon: images/abc123def456/icon.png
+cover: images/abc123def456/cover.jpg
 created: 2024-01-15
 updated: 2024-01-20
 notion_url: https://www.notion.so/page-id
@@ -124,6 +144,8 @@ tags: [example, migration]
 
 This is a paragraph with **bold text**, *italic text*, and [a link](https://example.com).
 
+![Caption text](images/abc123def456/image-1.jpg)
+
 ## Code Example
 
 ```javascript
@@ -134,21 +156,42 @@ console.log('Hello from Notion!');
 - Another item
   - Nested item
 
+## Directory Structure
+
+The tool creates an organized output structure:
+
+```
+output/
+├── my-notion-page.md
+├── another-page.md
+└── images/
+    ├── abc123def456/          # Page ID folder
+    │   ├── icon.png           # Page icon
+    │   ├── cover.jpg          # Page cover
+    │   ├── image-1.jpg        # Block images
+    │   └── image-2.png
+    └── def456abc123/          # Another page
+        ├── icon.svg
+        └── image-1.gif
+```
+
 ## Project Structure
 
 ```
 src/
 ├── types/
-│   ├── notion.ts          # Notion API interfaces (pages & databases)
+│   ├── notion.ts          # Notion API interfaces (pages, databases, images)
 │   └── markdown.ts        # Markdown conversion types
 ├── services/
 │   ├── notion-client.ts   # Main orchestrator & URL routing
 │   ├── notion-page.ts     # Page extraction service
 │   ├── notion-database.ts # Database extraction service
-│   └── markdown-converter.ts # Main conversion service
+│   ├── markdown-converter.ts # Main conversion service
+│   └── image-downloader.ts # Image downloading service
 ├── utils/
 │   ├── metadata-extractor.ts # Property extraction
-│   └── markdown-blocks.ts # Block conversion utilities
+│   ├── markdown-blocks.ts # Block conversion utilities
+│   └── image-manager.ts   # Image extraction and URL management
 └── index.ts              # CLI entry point
 ```
 

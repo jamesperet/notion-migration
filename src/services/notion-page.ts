@@ -1,13 +1,21 @@
 import { Client } from '@notionhq/client';
 import { consola } from 'consola';
-import { NotionPage, NotionBlock } from '../types/notion';
+import { NotionPage, NotionBlock, NotionImage } from '../types/notion';
+import { ImageManager } from '../utils/image-manager';
 
 export class NotionPageService {
-  constructor(private client: Client) {}
+  private imageManager: ImageManager;
+
+  constructor(private client: Client) {
+    this.imageManager = new ImageManager();
+  }
 
   async extractPageFromUrl(url: string): Promise<NotionPage> {
     const pageId = this.extractPageIdFromUrl(url);
     consola.info(`Extracting page: ${pageId}`);
+
+    // Reset image manager for new page
+    this.imageManager.reset();
 
     const [pageDetails, blocks] = await Promise.all([
       this.client.pages.retrieve({ page_id: pageId }),
@@ -18,6 +26,18 @@ export class NotionPageService {
       throw new Error('Failed to retrieve page details');
     }
 
+    // Extract images from blocks
+    const blockImages = this.imageManager.extractImagesFromBlocks(blocks);
+
+    // Extract icon and cover images
+    const iconImage = this.extractIconImage(pageDetails, pageId);
+    const coverImage = this.extractCoverImage(pageDetails, pageId);
+
+    // Combine all images
+    const allImages: NotionImage[] = [...blockImages];
+    if (iconImage) allImages.push(iconImage);
+    if (coverImage) allImages.push(coverImage);
+
     const page: NotionPage = {
       id: pageId,
       title: this.extractTitle(pageDetails),
@@ -25,10 +45,13 @@ export class NotionPageService {
       created_time: pageDetails.created_time,
       last_edited_time: pageDetails.last_edited_time,
       properties: pageDetails.properties,
-      blocks: blocks
+      blocks: blocks,
+      icon: iconImage,
+      cover: coverImage,
+      images: allImages
     };
 
-    consola.success(`Extracted page: ${page.title}`);
+    consola.success(`Extracted page: ${page.title} (${allImages.length} images found)`);
     return page;
   }
 
@@ -85,5 +108,19 @@ export class NotionPageService {
     }
 
     return 'Untitled';
+  }
+
+  private extractIconImage(pageDetails: any, pageId: string): NotionImage | undefined {
+    const iconData = pageDetails.icon;
+    if (!iconData) return undefined;
+
+    return this.imageManager.createImageFromIcon(iconData, pageId) || undefined;
+  }
+
+  private extractCoverImage(pageDetails: any, pageId: string): NotionImage | undefined {
+    const coverData = pageDetails.cover;
+    if (!coverData) return undefined;
+
+    return this.imageManager.createImageFromCover(coverData, pageId) || undefined;
   }
 }

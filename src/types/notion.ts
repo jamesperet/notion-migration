@@ -5,6 +5,15 @@ export interface NotionBlock {
   children?: NotionBlock[];
 }
 
+export interface NotionImage {
+  id: string;
+  original_url: string;
+  local_path?: string;
+  filename: string;
+  type: 'icon' | 'cover' | 'block';
+  format?: string;
+}
+
 export interface NotionPage {
   id: string;
   title: string;
@@ -13,6 +22,9 @@ export interface NotionPage {
   last_edited_time: string;
   properties: Record<string, any>;
   blocks: NotionBlock[];
+  icon?: NotionImage;
+  cover?: NotionImage;
+  images: NotionImage[];
 }
 
 export interface NotionDatabase {
