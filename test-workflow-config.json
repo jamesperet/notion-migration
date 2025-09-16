@@ -1,0 +1,80 @@
+{
+  "globalConfig": {
+    "output": {
+      "baseDir": "./output",
+      "structure": {
+        "pages": {
+          "pattern": "{title}.md",
+          "directory": "pages",
+          "subfolder": false
+        },
+        "images": {
+          "pattern": "image-{index}.{ext}",
+          "directory": "images",
+          "subfolder": true,
+          "naming": {
+            "icon": "icon.{ext}",
+            "cover": "cover.{ext}",
+            "block": "image-{index}.{ext}"
+          }
+        },
+        "files": {
+          "pattern": "file-{index}.{ext}",
+          "directory": "files",
+          "subfolder": true
+        }
+      }
+    },
+    "frontmatter": {
+      "include": ["title", "date", "type"],
+      "custom": {
+        "source": "notion-migration",
+        "workflow": true
+      }
+    },
+    "links": {
+      "strategy": "transform",
+      "internal": {
+        "format": "obsidian",
+        "fallback": "preserve"
+      },
+      "external": {
+        "preserve": true
+      },
+      "missing": {
+        "strategy": "preserve",
+        "warnMissing": true
+      }
+    },
+    "linkOverrides": {
+      "https://www.notion.so/kairoscope/Outpost-8af5adaa09d64053b38cfccb4f76c385": {
+        "title": "Outpost Gamma",
+        "path": "projects/outpost-gamma/outpost-gamma-project.md"
+      }
+    }
+  },
+  "workflows": [
+    {
+      "name": "research",
+      "url": "https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702",
+      "config": {
+        "frontmatter": {
+          "custom": {
+            "workflow": "research"
+          }
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "url": "https://www.notion.so/kairoscope/d9dfa17a74dc413dad2c409f2ce422c1?v=defdde974b434d7e826fed026477c39a",
+      "config": {
+        "frontmatter": {
+          "custom": {
+            "workflow": "assets"
+          }
+        }
+      }
+    }
+  ]
+}

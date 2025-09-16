@@ -6,26 +6,28 @@ import path from 'path';
 export class LinkRegistryBuilder {
   private registry: LinkRegistry = {};
 
-  addPage(page: NotionPage, outputPath: string, parentDatabase?: string): void {
+  addPage(page: NotionPage, outputPath: string, parentDatabase?: string, workflowName?: string): void {
     const linkInfo: PageLinkInfo = {
       id: page.id,
       title: page.title || 'Untitled',
       url: page.url || '',
       outputPath: this.normalizeOutputPath(outputPath),
       type: 'page',
-      parentDatabase
+      parentDatabase,
+      workflowName
     };
 
     this.registry[page.id] = linkInfo;
   }
 
-  addDatabase(database: NotionDatabase, outputPath: string): void {
+  addDatabase(database: NotionDatabase, outputPath: string, workflowName?: string): void {
     const linkInfo: PageLinkInfo = {
       id: database.id,
       title: database.title || 'Untitled Database',
       url: database.url || '',
       outputPath: this.normalizeOutputPath(outputPath),
-      type: 'database'
+      type: 'database',
+      workflowName
     };
 
     this.registry[database.id] = linkInfo;
@@ -35,13 +37,13 @@ export class LinkRegistryBuilder {
     // Full page information (NotionPage) will be added during the processing phase
   }
 
-  addResult(result: NotionResult, outputPath: string): void {
+  addResult(result: NotionResult, outputPath: string, workflowName?: string): void {
     if ('blocks' in result) {
       // It's a NotionPage
-      this.addPage(result, outputPath);
+      this.addPage(result, outputPath, undefined, workflowName);
     } else if ('pages' in result) {
       // It's a NotionDatabase
-      this.addDatabase(result, outputPath);
+      this.addDatabase(result, outputPath, workflowName);
     }
   }
 

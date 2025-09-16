@@ -1,14 +1,21 @@
 import { LinkRegistry, PageLinkInfo, LinkTransformResult, LinkConfig } from '../types/links';
 import { NotionLinkParser } from '../utils/link-parser';
+import { LinkOverrideManager } from './link-override-manager';
 import path from 'path';
 
 export class LinkTransformer {
   private transformCache = new Map<string, LinkTransformResult>();
+  private missingLinkCallback?: (url: string) => void;
 
   constructor(
     private registry: LinkRegistry,
-    private config: LinkConfig
+    private config: LinkConfig,
+    private overrideManager?: LinkOverrideManager
   ) {}
+
+  setMissingLinkCallback(callback: (url: string) => void): void {
+    this.missingLinkCallback = callback;
+  }
 
   transformLink(linkText: string, url: string, currentFilePath?: string): LinkTransformResult {
     // Check cache first
@@ -23,6 +30,19 @@ export class LinkTransformer {
   }
 
   private performTransformation(linkText: string, url: string, currentFilePath?: string): LinkTransformResult {
+    // Check for override first
+    if (this.overrideManager) {
+      const override = this.overrideManager.applyOverride(url);
+      if (override) {
+        return {
+          originalUrl: url,
+          transformedLink: `[${override.title}](${override.path})`,
+          linkType: 'internal',
+          found: true
+        };
+      }
+    }
+
     // Check if it's a Notion URL
     if (!NotionLinkParser.isNotionUrl(url)) {
       return this.transformExternalLink(linkText, url);
@@ -117,6 +137,11 @@ export class LinkTransformer {
 
   private handleMissingLink(linkText: string, url: string): LinkTransformResult {
     const missingConfig = this.config.missing;
+
+    // Report missing link if callback is provided
+    if (this.missingLinkCallback) {
+      this.missingLinkCallback(url);
+    }
 
     if (missingConfig?.warnMissing) {
       console.warn(`Warning: Internal link not found in registry: ${url}`);

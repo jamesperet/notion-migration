@@ -9,6 +9,7 @@ export interface PageLinkInfo {
   outputPath: string;
   type: 'page' | 'database';
   parentDatabase?: string;
+  workflowName?: string;
 }
 
 export interface LinkTransformResult {

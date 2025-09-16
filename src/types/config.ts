@@ -6,6 +6,29 @@ export interface Config {
   links?: LinkConfig;
 }
 
+export interface WorkflowConfig {
+  globalConfig: GlobalConfig;
+  workflows: WorkflowDefinition[];
+}
+
+export interface GlobalConfig {
+  output: OutputConfig;
+  frontmatter?: FrontmatterConfig;
+  links?: LinkConfig;
+  linkOverrides?: Record<string, LinkOverride>;
+}
+
+export interface WorkflowDefinition {
+  name: string;
+  url: string;
+  config?: Partial<Config>;
+}
+
+export interface LinkOverride {
+  title: string;
+  path: string;
+}
+
 export interface OutputConfig {
   baseDir: string;
   structure: {

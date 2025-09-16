@@ -11,25 +11,25 @@ import { Config, TemplateVariables } from '../types/config';
 import { TemplateEngine } from '../config/template-engine';
 import { LinkRegistryBuilder } from '../services/link-registry';
 import { LinkTransformer } from '../services/link-transformer';
+import { LinkOverrideManager } from '../services/link-override-manager';
+import { LinkRegistry } from '../types/links';
 
 export class DatabaseProcessor {
   private reporter: ProgressReporter;
   private converterFactory: ConverterFactory;
 
-  constructor(reporter: ProgressReporter) {
-    this.reporter = reporter;
-    this.converterFactory = new ConverterFactory(reporter);
+  constructor(reporter?: ProgressReporter) {
+    this.reporter = reporter || new ProgressReporter();
+    this.converterFactory = new ConverterFactory(this.reporter);
   }
 
   async processDatabasePages(
     database: NotionDatabase,
+    outputDir: string,
     config: Config,
-    options: CLIOptions,
-    notionToken: string
-  ): Promise<void> {
-    const client = new Client({ auth: notionToken });
-    const pageService = new NotionPageService(client);
-
+    linkRegistry?: LinkRegistry,
+    linkOverrideManager?: LinkOverrideManager
+  ): Promise<ProcessingStats> {
     const stats: ProcessingStats = {
       processedCount: 0,
       totalImages: 0,
@@ -40,61 +40,90 @@ export class DatabaseProcessor {
 
     this.reporter.reportBatchStart(database.pages.length, database.title);
 
-    // Phase 1: Build link registry by extracting all pages and computing their paths
-    const registryBuilder = new LinkRegistryBuilder();
+    // Use provided link registry or build one for just this database
+    let effectiveLinkRegistry = linkRegistry;
     const pagesWithPaths: Array<{ page: NotionPage; filePath: string }> = [];
 
-    this.reporter.reportProcessing('Building link registry...');
+    if (!effectiveLinkRegistry) {
+      // Phase 1: Build link registry by extracting all pages and computing their paths
+      const registryBuilder = new LinkRegistryBuilder();
 
-    // Add the database itself to the registry
-    const databasePath = TemplateEngine.getFullPath(
-      config.output.baseDir,
-      config.output.structure.pages.directory,
-      config.output.structure.pages.pattern,
-      {
-        title: database.title,
-        'page-id': database.id,
-        'database-name': database.title
+      this.reporter.reportProcessing('Building link registry...');
+
+      // Add the database itself to the registry
+      const databaseFilename = TemplateEngine.processTemplate(
+        config.output.structure.pages.pattern,
+        {
+          title: database.title,
+          'page-id': database.id,
+          'database-name': database.title
+        }
+      );
+      const databasePath = join(outputDir, 'pages', databaseFilename);
+      registryBuilder.addDatabase(database, databasePath);
+
+      for (const [index, databasePage] of database.pages.entries()) {
+        try {
+          // Assume database.pages contains full NotionPage objects now
+          const fullPage = databasePage as NotionPage;
+
+          const variables: TemplateVariables = {
+            title: fullPage.title,
+            'page-id': fullPage.id,
+            'database-name': database.title
+          };
+
+          const filename = TemplateEngine.processTemplate(
+            config.output.structure.pages.pattern,
+            variables
+          );
+          const filePath = join(outputDir, 'pages', filename);
+
+          registryBuilder.addPage(fullPage, filePath, database.id);
+          pagesWithPaths.push({ page: fullPage, filePath });
+
+        } catch (error) {
+          this.reporter.reportPageProcessingError(index, database.pages.length, error);
+          continue;
+        }
       }
-    );
-    registryBuilder.addDatabase(database, databasePath);
 
-    for (const [index, databasePage] of database.pages.entries()) {
-      try {
-        const fullPage = await pageService.extractPageFromUrl(databasePage.url);
-
+      effectiveLinkRegistry = registryBuilder.buildRegistry();
+    } else {
+      // If link registry is provided, we still need to prepare the pages for processing
+      for (const [index, databasePage] of database.pages.entries()) {
+        const fullPage = databasePage as NotionPage;
         const variables: TemplateVariables = {
           title: fullPage.title,
           'page-id': fullPage.id,
           'database-name': database.title
         };
 
-        const filePath = TemplateEngine.getFullPath(
-          config.output.baseDir,
-          config.output.structure.pages.directory,
+        const filename = TemplateEngine.processTemplate(
           config.output.structure.pages.pattern,
           variables
         );
-
-        registryBuilder.addPage(fullPage, filePath, database.id);
+        const filePath = join(outputDir, 'pages', filename);
         pagesWithPaths.push({ page: fullPage, filePath });
-
-      } catch (error) {
-        this.reporter.reportPageProcessingError(index, database.pages.length, error);
-        continue;
       }
     }
-
-    const linkRegistry = registryBuilder.buildRegistry();
 
     // Create link transformer if link configuration exists
     let linkTransformer: LinkTransformer | undefined;
     if (config.links && config.links.strategy !== 'preserve') {
-      linkTransformer = new LinkTransformer(linkRegistry, config.links);
+      linkTransformer = new LinkTransformer(effectiveLinkRegistry, config.links, linkOverrideManager);
     }
 
-    const converter = this.converterFactory.createConverter(config, options, linkTransformer);
-    const converterOptions = this.converterFactory.createConverterOptions(options);
+    // Create basic converter options
+    const converterOptions: CLIOptions = {
+      downloadImages: true,
+      downloadFiles: true,
+      skipExistingImages: false,
+      skipExistingFiles: false,
+      downloadAllPages: false
+    };
+
+    const converter = this.converterFactory.createConverter(config, converterOptions, linkTransformer);
 
     // Phase 2: Convert all pages with link transformation
     this.reporter.reportProcessing('Converting pages with link transformation...');
@@ -116,13 +145,11 @@ export class DatabaseProcessor {
         stats.totalImages += fullPage.images?.length || 0;
         stats.totalFiles += fullPage.files?.length || 0;
 
-        if (options.downloadImages && convertedResult.processedPage) {
+        if (convertedResult.processedPage) {
           const processedImages = convertedResult.processedPage.images || [];
           const pageDownloadedImages = processedImages.filter((img: any) => img.local_path);
           stats.downloadedImages += pageDownloadedImages.length;
-        }
 
-        if (options.downloadFiles && convertedResult.processedPage) {
           const processedFiles = convertedResult.processedPage.files || [];
           const pageDownloadedFiles = processedFiles.filter((file: any) => file.local_path);
           stats.downloadedFiles += pageDownloadedFiles.length;
@@ -135,6 +162,8 @@ export class DatabaseProcessor {
       }
     }
 
-    this.reporter.reportBatchComplete(stats, database.title, config.output.baseDir, options);
+    this.reporter.reportBatchComplete(stats, database.title, outputDir, converterOptions);
+
+    return stats;
   }
 }

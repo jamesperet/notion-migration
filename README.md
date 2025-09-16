@@ -1,6 +1,6 @@
 # Notion to Markdown Migration Tool
 
-A comprehensive TypeScript tool for converting Notion pages and databases to markdown files with YAML front matter. Perfect for migrating to static site generators, Obsidian, or any markdown-based system.
+A comprehensive TypeScript tool for converting Notion pages and databases to markdown files with YAML front matter. Features an advanced **Enhanced Workflow System** for processing multiple Notion workspaces with global link resolution. Perfect for migrating to static site generators, Obsidian, or any markdown-based system.
 
 ## Setup
 
@@ -29,7 +29,151 @@ A comprehensive TypeScript tool for converting Notion pages and databases to mar
 
 ## Usage
 
-### Individual Pages
+The tool supports two modes of operation:
+
+1. **Single URL Mode** - Convert individual pages or databases (original functionality)
+2. **Enhanced Workflow Mode** - Process multiple workspaces with global link resolution (NEW!)
+
+### Enhanced Workflow System (NEW!)
+
+The Enhanced Workflow System allows you to process multiple Notion workspaces in a single operation with comprehensive link resolution across all workflows.
+
+#### Key Features
+- ✅ **Global Link Resolution** - Links work correctly across all workflows
+- ✅ **Organized Output Structure** - Each workflow gets its own subfolder
+- ✅ **Missing Link Detection** - Automatically detects and reports unresolved links
+- ✅ **Link Override System** - Manual mapping for external references and missing pages
+- ✅ **Two-Pass Processing** - Builds complete link registry before conversion
+- ✅ **Cross-Workflow References** - Pages in one workflow can link to pages in another
+
+#### Workflow Configuration
+
+Create a workflow configuration file:
+
+```json
+{
+  "globalConfig": {
+    "output": { "baseDir": "./output" },
+    "frontmatter": {
+      "include": ["title", "date", "type"],
+      "custom": {
+        "source": "notion-migration",
+        "workflow": true
+      }
+    },
+    "links": {
+      "strategy": "transform",
+      "internal": {
+        "format": "obsidian",
+        "fallback": "preserve"
+      },
+      "external": { "preserve": true },
+      "missing": {
+        "strategy": "preserve",
+        "warnMissing": true
+      }
+    },
+    "linkOverrides": {
+      "https://notion.so/missing-page-abc123": {
+        "title": "External Reference",
+        "path": "external/reference.md"
+      }
+    }
+  },
+  "workflows": [
+    {
+      "name": "knowledge-base",
+      "url": "https://notion.so/workspace/kb-abc123",
+      "config": {
+        "frontmatter": {
+          "custom": { "workflow": "knowledge-base" }
+        }
+      }
+    },
+    {
+      "name": "project-docs",
+      "url": "https://notion.so/workspace/project-xyz789",
+      "config": {
+        "frontmatter": {
+          "custom": { "workflow": "project-docs" }
+        }
+      }
+    }
+  ]
+}
+```
+
+#### Run Workflow Mode
+
+```bash
+# Process all workflows with global link resolution
+npm run dev --config workflow-config.json
+
+# The tool automatically detects workflow mode when config contains
+# "globalConfig" and "workflows" properties
+```
+
+#### Workflow Output Structure
+
+```
+output/
+├── knowledge-base/          # Workflow 1
+│   ├── pages/
+│   │   ├── introduction.md
+│   │   └── concepts.md
+│   ├── images/
+│   └── files/
+├── project-docs/            # Workflow 2
+│   ├── pages/
+│   │   ├── architecture.md
+│   │   └── api-docs.md
+│   ├── images/
+│   └── files/
+└── missing-links.json       # Auto-generated missing links report
+```
+
+#### Missing Links Management
+
+The system automatically generates a `missing-links.json` file with unresolved links:
+
+```json
+{
+  "https://notion.so/missing-page-abc123": {
+    "url": "https://notion.so/missing-page-abc123",
+    "foundIn": [
+      {
+        "workflowName": "knowledge-base",
+        "pageTitle": "Introduction",
+        "pageId": "abc123"
+      },
+      {
+        "workflowName": "project-docs",
+        "pageTitle": "Architecture",
+        "pageId": "def456"
+      }
+    ]
+  }
+}
+```
+
+You can then add link overrides to your configuration and re-run processing:
+
+```json
+{
+  "globalConfig": {
+    "linkOverrides": {
+      "https://notion.so/missing-page-abc123": {
+        "title": "External Documentation",
+        "path": "external/docs.md"
+      }
+    }
+  }
+}
+```
+
+### Single URL Mode (Original Functionality)
+
+#### Individual Pages
 Convert a Notion page to markdown:
 ```bash
 npm run dev <notion-page-url> [options]
@@ -170,6 +314,11 @@ output/
 ## Features
 
 ### ✅ Implemented
+- **Enhanced Workflow System** - Process multiple Notion workspaces with global link resolution
+- **Two-Pass Processing** - Builds complete link registry before conversion for accurate cross-workflow links
+- **Missing Link Detection** - Automatically detects and reports unresolved links with context
+- **Link Override System** - Manual mapping for external references and missing pages
+- **Workflow-Specific Output** - Organized subfolder structure per workflow
 - **Complete page extraction** - Recursively fetches all blocks including nested children
 - **Database discovery** - Extracts all pages from Notion databases with pagination support
 - **Database batch processing** - Download all pages from a database as markdown with single command
@@ -673,8 +822,10 @@ src/
 │   ├── markdown-converter.ts # Main conversion service (config-aware)
 │   ├── image-downloader.ts # Image downloading service (config-aware)
 │   ├── file-downloader.ts # File attachment downloading service (config-aware)
-│   ├── link-registry.ts   # Link registry builder for internal link mapping
-│   └── link-transformer.ts # Link transformation engine
+│   ├── link-registry.ts   # Link registry builder for internal link mapping (workflow-aware)
+│   ├── link-transformer.ts # Link transformation engine (with override support)
+│   ├── workflow-engine.ts # Enhanced workflow system orchestrator (NEW)
+│   └── link-override-manager.ts # Manual link mapping and override system (NEW)
 ├── processors/
 │   ├── page-processor.ts  # Single page processing orchestration
 │   ├── database-processor.ts # Database batch processing orchestration

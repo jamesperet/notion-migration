@@ -16,8 +16,10 @@ notion-migration/
 │   │   ├── markdown-converter.ts  # Main markdown conversion service (link-aware)
 │   │   ├── image-downloader.ts    # Image downloading and management service
 │   │   ├── file-downloader.ts     # File attachment downloading service
-│   │   ├── link-registry.ts       # Link registry builder for internal link mapping
-│   │   └── link-transformer.ts    # Link transformation engine with configurable formats
+│   │   ├── link-registry.ts       # Link registry builder for internal link mapping (workflow-aware)
+│   │   ├── link-transformer.ts    # Link transformation engine with configurable formats (override support)
+│   │   ├── workflow-engine.ts     # Enhanced workflow system orchestrator (NEW)
+│   │   └── link-override-manager.ts # Manual link mapping and override system (NEW)
 │   ├── processors/
 │   │   ├── page-processor.ts      # Single page processing orchestration
 │   │   ├── database-processor.ts  # Database batch processing orchestration
@@ -68,6 +70,10 @@ notion-migration/
 
 ### `src/types/config.ts`
 - **Config**: Main configuration interface including output, frontmatter, and links
+- **WorkflowConfig**: Enhanced workflow system configuration with global settings and multiple workflows
+- **GlobalConfig**: Global configuration shared across all workflows
+- **WorkflowDefinition**: Individual workflow definition with name, URL, and optional config overrides
+- **LinkOverride**: Manual link mapping for external references and missing pages
 - **OutputConfig**: File and directory structure configuration
 - **FrontmatterConfig**: YAML front matter generation settings
 - **LinkConfig**: Link transformation configuration (optional)
@@ -75,7 +81,7 @@ notion-migration/
 
 ### `src/types/links.ts`
 - **LinkRegistry**: Registry mapping Notion page IDs to page information
-- **PageLinkInfo**: Complete information about a page for link resolution
+- **PageLinkInfo**: Complete information about a page for link resolution (now includes workflow context)
 - **LinkTransformResult**: Result of link transformation with metadata
 - **ParsedNotionUrl**: Structured representation of a parsed Notion URL
 - **LinkConfig**: Configuration for link transformation strategies and formats
@@ -137,22 +143,48 @@ notion-migration/
 - Supports timeout configuration and existing file skip options
 
 ### `src/services/link-registry.ts`
-- **LinkRegistryBuilder class**: Central registry builder for internal link mapping
-- **addPage()**: Registers a page with its output path for link resolution
-- **addDatabase()**: Registers a database with its output path
+- **LinkRegistryBuilder class**: Central registry builder for internal link mapping (workflow-aware)
+- **addPage()**: Registers a page with its output path for link resolution (now includes workflow context)
+- **addDatabase()**: Registers a database with its output path (workflow-aware)
 - **buildRegistry()**: Creates immutable registry for link transformer
 - **findPageByUrl()**: Resolves Notion URL to page information
 - **findPageById()**: Direct page lookup by ID with normalization
 - Handles UUID normalization and duplicate detection
+- Enhanced to support cross-workflow link resolution
 
 ### `src/services/link-transformer.ts`
-- **LinkTransformer class**: Configurable link transformation engine
+- **LinkTransformer class**: Configurable link transformation engine (with override support)
 - **transformLink()**: Main transformation method with caching
 - **transformInternalLink()**: Converts internal Notion links based on format
 - **transformExternalLink()**: Handles external links based on configuration
 - **applyCustomPattern()**: Processes custom patterns with template variables
+- **setMissingLinkCallback()**: Configures callback for missing link detection
 - Supports all link formats: Obsidian, relative, absolute, custom, preserve
 - Handles missing links with configurable fallback strategies
+- Integrates with LinkOverrideManager for manual link mappings
+
+### `src/services/workflow-engine.ts` (NEW)
+- **WorkflowEngine class**: Enhanced workflow system orchestrator for multi-workspace processing
+- **processAllWorkflows()**: Main orchestration method with two-pass processing
+- **buildGlobalLinkRegistry()**: Phase 1 - Extracts all pages from ALL workflows to build unified registry
+- **processWorkflow()**: Phase 2 - Processes individual workflow with full link context
+- **generateMissingLinksReport()**: Creates comprehensive missing-links.json with context
+- **addMissingLink()**: Collects missing link information with workflow context
+- **mergeConfigs()**: Intelligent merging of global and workflow-specific configurations
+- **extractTitleFromProperties()**: Extracts page titles from Notion database page properties
+- Manages workflow-specific output directories and file organization
+- Comprehensive error handling with continued processing across workflows
+
+### `src/services/link-override-manager.ts` (NEW)
+- **LinkOverrideManager class**: Manual link mapping and override system
+- **applyOverride()**: Applies manual link mappings from configuration
+- **hasOverride()**: Checks if URL has configured override
+- **addOverride()**: Dynamically adds new link overrides
+- **removeOverride()**: Removes link overrides
+- **getAllOverrides()**: Retrieves all configured overrides
+- **normalizeUrl()**: URL normalization for consistent override matching
+- Handles external references and custom redirects
+- Supports Notion URL parsing for intelligent override matching
 
 ### `src/utils/image-manager.ts`
 - **ImageManager class**: Central coordinator for image operations
@@ -269,11 +301,18 @@ Required in `.env`:
 - `NOTION_TOKEN` - Notion integration token (starts with `secret_`)
 
 ## Current State
+- ✅ **Enhanced Workflow System with Global Link Resolution** (NEW!)
+- ✅ **Two-Pass Processing**: Build complete link registry before conversion for accurate cross-workflow links
+- ✅ **Missing Link Detection**: Automatically detects and reports unresolved links with workflow context
+- ✅ **Link Override System**: Manual mapping for external references and missing pages
+- ✅ **Workflow-Specific Output**: Organized subfolder structure per workflow
+- ✅ **Cross-Workflow References**: Pages in one workflow can link to pages in another
 - ✅ Individual page extraction working
 - ✅ **Database extraction with full pagination support**
 - ✅ **Automatic URL type detection (page vs database)**
 - ✅ **Modular service architecture with clean separation**
 - ✅ **Refactored modular CLI architecture (79% reduction in main file size)**
+- ✅ **Automatic workflow mode detection** (config contains `globalConfig` and `workflows`)
 - ✅ Recursive block fetching
 - ✅ TypeScript type safety with comprehensive interfaces
 - ✅ Error handling and logging
@@ -494,6 +533,139 @@ For database processing:
 - **URL Normalization**: Handles various Notion URL formats and UUID variations
 - **Path Management**: Cross-platform path handling for relative link generation
 - **Extensible**: Easy to add new transformation formats and strategies
+
+## Enhanced Workflow System Implementation Details (NEW!)
+
+### **Complete Workflow System Architecture**
+The Enhanced Workflow System allows processing multiple Notion workspaces with comprehensive link resolution across all workflows, implementing the full WORKFLOW_SYSTEM_PLAN.md specification.
+
+#### **Core Workflow Processing Flow**
+1. **Configuration Detection**: Automatic detection of workflow mode when config contains `globalConfig` and `workflows`
+2. **Pass 1 - Global Registry Building**: Extract all pages from ALL workflows to build unified link registry
+3. **Pass 2 - Content Generation**: Convert all pages with full cross-workflow link context
+4. **Missing Link Detection**: Generate comprehensive missing-links.json with workflow context
+5. **Link Override Application**: Apply manual link mappings from configuration
+
+#### **Unified Output Structure**
+```
+output/
+├── workflow-1-name/     # Each workflow gets subfolder
+│   ├── pages/
+│   ├── images/
+│   └── files/
+├── workflow-2-name/
+│   ├── pages/
+│   ├── images/
+│   └── files/
+└── missing-links.json   # Generated list of unresolved links
+```
+
+#### **Workflow Configuration Schema**
+```json
+{
+  "globalConfig": {
+    "output": { "baseDir": "./output" },
+    "frontmatter": { "include": ["title", "date"], "custom": {} },
+    "links": { "strategy": "transform", "internal": { "format": "obsidian" } },
+    "linkOverrides": {
+      "https://notion.so/missing-page-abc123": {
+        "title": "External Reference",
+        "path": "external/reference.md"
+      }
+    }
+  },
+  "workflows": [
+    {
+      "name": "knowledge-base",
+      "url": "https://notion.so/workspace/kb-abc123",
+      "config": { /* workflow-specific overrides */ }
+    }
+  ]
+}
+```
+
+#### **Two-Pass Global Link Processing**
+**Pass 1 - Registry Building:**
+- Extract all pages from ALL workflows
+- Build unified global link registry across workflows
+- Each page knows its workflow subfolder path
+- Handle database page properties extraction for titles
+
+**Pass 2 - Content Generation:**
+- Convert all pages with full cross-workflow link context
+- Apply link overrides from configuration
+- Generate missing-links.json for unresolved references
+- Maintain workflow-specific output directories
+
+#### **Missing Links Management**
+- **Auto-Detection**: Automatically identify unresolved internal Notion links
+- **Context Tracking**: Record which workflows and pages contain each missing link
+- **Override System**: Manual mapping for external references and missing pages
+- **Comprehensive Reporting**: Generate detailed missing-links.json with context
+
+Example missing-links.json:
+```json
+{
+  "https://notion.so/missing-page-abc123": {
+    "url": "https://notion.so/missing-page-abc123",
+    "foundIn": [
+      {
+        "workflowName": "knowledge-base",
+        "pageTitle": "Introduction",
+        "pageId": "abc123"
+      }
+    ]
+  }
+}
+```
+
+#### **Link Override System**
+- **Manual Mappings**: Configure custom links for missing or external pages
+- **URL Normalization**: Intelligent Notion URL parsing for consistent override matching
+- **Dynamic Management**: Add, remove, and update overrides programmatically
+- **Integration**: Seamless integration with LinkTransformer for automatic application
+
+#### **Configuration Merging**
+- **Global Base**: Shared configuration across all workflows
+- **Workflow Overrides**: Per-workflow customization of global settings
+- **Intelligent Merging**: Deep merge of frontmatter, output paths, and link settings
+- **Type Safety**: Full TypeScript validation of merged configurations
+
+#### **Workflow-Aware Components**
+- **LinkRegistry**: Enhanced with workflow context for cross-workflow resolution
+- **PageProcessor**: Updated to support workflow output directories and link registries
+- **DatabaseProcessor**: Enhanced for workflow-aware batch processing
+- **LinkTransformer**: Integrated with override manager for manual link mappings
+
+#### **CLI Integration**
+- **Automatic Detection**: Detects workflow mode vs single-URL mode automatically
+- **Backward Compatibility**: Existing single-URL workflows continue working unchanged
+- **Progress Reporting**: Comprehensive progress tracking across all workflows
+- **Error Handling**: Graceful handling with continued processing across workflows
+
+#### **Error Handling & Resilience**
+- **Per-Workflow Isolation**: Errors in one workflow don't stop others
+- **Missing Page Graceful**: Continues processing when pages can't be extracted
+- **Link Resolution Fallback**: Preserves original URLs when resolution fails
+- **Comprehensive Logging**: Detailed error reporting with workflow context
+
+### **Workflow System Benefits**
+- ✅ **Global Link Resolution**: Links work correctly across all workflows
+- ✅ **Organized Output**: Clean subfolder structure per workflow
+- ✅ **Missing Link Recovery**: Manual override system for edge cases
+- ✅ **Incremental Improvement**: Add overrides and re-process
+- ✅ **Cross-Workflow References**: Pages in one workflow can link to pages in another
+- ✅ **Backward Compatibility**: Existing single-URL workflows continue working
+- ✅ **Type Safety**: Full TypeScript implementation with comprehensive interfaces
+
+### **Technical Implementation Notes**
+- **WorkflowEngine**: Central orchestrator managing two-pass processing and global state
+- **LinkOverrideManager**: Dedicated service for manual link mapping and URL normalization
+- **Enhanced LinkRegistry**: Workflow-aware registry with cross-workflow resolution support
+- **Configuration System**: Extended type system supporting global and per-workflow settings
+- **Memory Efficient**: Single global registry built once, reused across all workflows
+- **Performance Optimized**: Parallel processing where possible, efficient URL lookup
+- **Extensible Design**: Easy to add new workflow types and processing strategies
 
 ## Next Development Steps
 1. Create Obsidian vault integration with proper image and file linking

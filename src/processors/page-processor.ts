@@ -9,57 +9,72 @@ import { Config, TemplateVariables } from '../types/config';
 import { TemplateEngine } from '../config/template-engine';
 import { LinkRegistryBuilder } from '../services/link-registry';
 import { LinkTransformer } from '../services/link-transformer';
+import { LinkOverrideManager } from '../services/link-override-manager';
+import { LinkRegistry } from '../types/links';
 
 export interface PageProcessingResult {
   totalImages: number;
   totalFiles: number;
   downloadedImages: number;
   downloadedFiles: number;
+  imagesDownloaded: number;
+  filesDownloaded: number;
 }
 
 export class PageProcessor {
   private reporter: ProgressReporter;
   private converterFactory: ConverterFactory;
 
-  constructor(reporter: ProgressReporter) {
-    this.reporter = reporter;
-    this.converterFactory = new ConverterFactory(reporter);
+  constructor(reporter?: ProgressReporter) {
+    this.reporter = reporter || new ProgressReporter();
+    this.converterFactory = new ConverterFactory(this.reporter);
   }
 
   async processPage(
     page: NotionPage,
+    outputDir: string,
     config: Config,
-    options: CLIOptions,
+    linkRegistry?: LinkRegistry,
+    linkOverrideManager?: LinkOverrideManager,
     databaseName?: string
   ): Promise<PageProcessingResult> {
-    // Build link registry for this single page
-    const registryBuilder = new LinkRegistryBuilder();
-
-    // Calculate the output path first for registry
+    // Calculate the output path
     const variables: TemplateVariables = {
       title: page.title,
       'page-id': page.id,
       'database-name': databaseName
     };
 
-    const filePath = TemplateEngine.getFullPath(
-      config.output.baseDir,
-      config.output.structure.pages.directory,
+    const filename = TemplateEngine.processTemplate(
       config.output.structure.pages.pattern,
       variables
     );
+    const filePath = join(outputDir, 'pages', filename);
 
-    registryBuilder.addPage(page, filePath, databaseName);
-    const linkRegistry = registryBuilder.buildRegistry();
+    // Use provided link registry or create a minimal one for this page
+    let effectiveLinkRegistry = linkRegistry;
+    if (!effectiveLinkRegistry) {
+      const registryBuilder = new LinkRegistryBuilder();
+      registryBuilder.addPage(page, filePath, databaseName);
+      effectiveLinkRegistry = registryBuilder.buildRegistry();
+    }
 
     // Create link transformer if link configuration exists
     let linkTransformer: LinkTransformer | undefined;
     if (config.links && config.links.strategy !== 'preserve') {
-      linkTransformer = new LinkTransformer(linkRegistry, config.links);
+      linkTransformer = new LinkTransformer(effectiveLinkRegistry, config.links, linkOverrideManager);
     }
 
-    const converter = this.converterFactory.createConverter(config, options, linkTransformer);
-    const converterOptions = this.converterFactory.createConverterOptions(options);
+    // Create basic options for converter (assuming images and files should be downloaded)
+    const converterOptions: CLIOptions = {
+      downloadImages: true,
+      downloadFiles: true,
+      skipExistingImages: false,
+      skipExistingFiles: false,
+      downloadAllPages: false
+    };
+
+    const converter = this.converterFactory.createConverter(config, converterOptions, linkTransformer);
 
     const convertedResult = await converter.convertPageToMarkdown(page, filePath, converterOptions);
     const markdown = convertedResult.fullDocument;
@@ -78,24 +93,24 @@ export class PageProcessor {
     let downloadedImages = 0;
     let downloadedFiles = 0;
 
-    if (options.downloadImages && convertedResult.processedPage) {
+    if (convertedResult.processedPage) {
       const processedImages = convertedResult.processedPage.images || [];
       downloadedImages = processedImages.filter((img: any) => img.local_path).length;
-    }
 
-    if (options.downloadFiles && convertedResult.processedPage) {
       const processedFiles = convertedResult.processedPage.files || [];
       downloadedFiles = processedFiles.filter((file: any) => file.local_path).length;
     }
 
-    this.reporter.reportImageStats(totalImages, downloadedImages, options);
-    this.reporter.reportFileStats(totalFiles, downloadedFiles, options);
+    this.reporter.reportImageStats(totalImages, downloadedImages, converterOptions);
+    this.reporter.reportFileStats(totalFiles, downloadedFiles, converterOptions);
 
     return {
       totalImages,
       totalFiles,
       downloadedImages,
-      downloadedFiles
+      downloadedFiles,
+      imagesDownloaded: downloadedImages,
+      filesDownloaded: downloadedFiles
     };
   }
 }
