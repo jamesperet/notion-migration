@@ -114,11 +114,10 @@ describe('URL Processing Behavior', () => {
     it('should NOT download all pages when --download-all-pages flag is false', () => {
       // Mock CLI options for single URL mode without download-all-pages
       const options = {
-        downloadImages: true,
-        downloadFiles: true,
-        skipExistingImages: false,
-        skipExistingFiles: false,
-        downloadAllPages: false // This is the key - should NOT download all pages
+        downloadAllPages: false, // This is the key - should NOT download all pages
+        skipImages: false,
+        skipFiles: false,
+        skipExisting: false
       };
 
       const databaseResult = {
@@ -149,11 +148,10 @@ describe('URL Processing Behavior', () => {
 
     it('should download all pages when --download-all-pages flag is true', () => {
       const options = {
-        downloadImages: true,
-        downloadFiles: true,
-        skipExistingImages: false,
-        skipExistingFiles: false,
-        downloadAllPages: true // This flag enables full database processing
+        downloadAllPages: true, // This flag enables full database processing
+        skipImages: false,
+        skipFiles: false,
+        skipExisting: false
       };
 
       const databaseResult = {

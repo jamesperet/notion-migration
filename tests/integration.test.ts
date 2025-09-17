@@ -21,16 +21,14 @@ describe('Integration: Database URL Processing', () => {
     // 3. Without --download-all-pages flag, it should only list pages
     // 4. User gets clear feedback about what happened
 
-    const mockArguments = {
-      url: 'https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702',
-      options: {
-        downloadImages: true,
-        downloadFiles: true,
-        skipExistingImages: false,
-        skipExistingFiles: false,
-        downloadAllPages: false // This is key - user didn't specify this flag
-      }
+    const mockOptions = {
+      downloadAllPages: false, // This is key - user didn't specify this flag
+      skipImages: false,
+      skipFiles: false,
+      skipExisting: false
     };
+
+    const url = 'https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702';
 
     // Mock the database result that would be returned
     const databaseResult = {
@@ -50,7 +48,7 @@ describe('Integration: Database URL Processing', () => {
 
     // Simulate the improved user feedback
     if (isDatabase) {
-      const shouldDownloadAll = mockArguments.options.downloadAllPages;
+      const shouldDownloadAll = mockOptions.downloadAllPages;
 
       if (!shouldDownloadAll) {
         // This is the expected behavior - warn user and only list pages
@@ -75,12 +73,11 @@ describe('Integration: Database URL Processing', () => {
   });
 
   it('should properly handle database URL with --download-all-pages flag', async () => {
-    const mockArguments = {
-      url: 'https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702',
-      options: {
-        downloadAllPages: true // User explicitly requested full download
-      }
+    const mockOptions = {
+      downloadAllPages: true // User explicitly requested full download
     };
+
+    const url = 'https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702';
 
     // Mock database with pages
     const databaseResult = {
@@ -110,7 +107,7 @@ describe('Integration: Database URL Processing', () => {
     };
 
     // When downloadAllPages is true, each page should be fully extracted
-    if (mockArguments.options.downloadAllPages) {
+    if (mockOptions.downloadAllPages) {
       for (const dbPage of databaseResult.pages) {
         const fullPage = await mockPageService.extractPageFromUrl(dbPage.url);
 
