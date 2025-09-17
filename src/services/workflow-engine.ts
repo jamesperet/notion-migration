@@ -112,13 +112,16 @@ export class WorkflowEngine {
     for (const workflow of this.workflows) {
       try {
         const result = await this.notionClient.extractFromUrl(workflow.url);
-        const workflowOutputPath = this.getWorkflowOutputPath(workflow.name);
+        const workflowOutputPath = this.getWorkflowOutputPath(workflow);
 
         let pageCount = 0;
 
         if ('blocks' in result) {
           // Single page
-          const outputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled')}.md`);
+          const pageDirectory = this.globalConfig.output.structure.pages.directory;
+          const outputPath = pageDirectory
+            ? path.join(workflowOutputPath, pageDirectory, `${this.sanitizeFilename(result.title || 'untitled')}.md`)
+            : path.join(workflowOutputPath, `${this.sanitizeFilename(result.title || 'untitled')}.md`);
           this.linkRegistryBuilder.addPage(result, outputPath, undefined, workflow.name);
           pageCount = 1;
 
@@ -135,14 +138,19 @@ export class WorkflowEngine {
           }
         } else if ('pages' in result) {
           // Database
-          const dbOutputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled-database')}.md`);
+          const pageDirectory = this.globalConfig.output.structure.pages.directory;
+          const dbOutputPath = pageDirectory
+            ? path.join(workflowOutputPath, pageDirectory, `${this.sanitizeFilename(result.title || 'untitled-database')}.md`)
+            : path.join(workflowOutputPath, `${this.sanitizeFilename(result.title || 'untitled-database')}.md`);
           this.linkRegistryBuilder.addDatabase(result, dbOutputPath, workflow.name);
 
           // Add individual database pages to registry
           for (const dbPage of result.pages) {
             // Extract title from properties if available
             const title = this.extractTitleFromProperties(dbPage.properties) || `page-${dbPage.id}`;
-            const pageOutputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(title)}.md`);
+            const pageOutputPath = pageDirectory
+              ? path.join(workflowOutputPath, pageDirectory, `${this.sanitizeFilename(title)}.md`)
+              : path.join(workflowOutputPath, `${this.sanitizeFilename(title)}.md`);
             // Create a minimal NotionPage for registry purposes
             const minimalPage: NotionPage = {
               id: dbPage.id,
@@ -181,11 +189,24 @@ export class WorkflowEngine {
     };
 
     try {
-      const workflowOutputPath = this.getWorkflowOutputPath(workflow.name);
+      const workflowOutputPath = this.getWorkflowOutputPath(workflow);
       await this.ensureDirectoryExists(workflowOutputPath);
-      await this.ensureDirectoryExists(path.join(workflowOutputPath, 'pages'));
-      await this.ensureDirectoryExists(path.join(workflowOutputPath, 'images'));
-      await this.ensureDirectoryExists(path.join(workflowOutputPath, 'files'));
+
+      // Create directories based on configuration
+      const pageDirectory = this.globalConfig.output.structure.pages.directory;
+      if (pageDirectory) {
+        await this.ensureDirectoryExists(path.join(workflowOutputPath, pageDirectory));
+      }
+
+      const imageDirectory = this.globalConfig.output.structure.images.directory;
+      if (imageDirectory) {
+        await this.ensureDirectoryExists(path.join(workflowOutputPath, imageDirectory));
+      }
+
+      const fileDirectory = this.globalConfig.output.structure.files.directory;
+      if (fileDirectory) {
+        await this.ensureDirectoryExists(path.join(workflowOutputPath, fileDirectory));
+      }
 
       const notionResult = await this.notionClient.extractFromUrl(workflow.url);
       const workflowConfig = this.mergeConfigs(this.globalConfig, workflow.config);
@@ -264,7 +285,20 @@ export class WorkflowEngine {
     let totalFilesDownloaded = 0;
 
     // Discover child pages
-    const childPages = await notionPageService.discoverChildPages(rootPage.id, workflowConfig.recursive!);
+    const childPages = await notionPageService.discoverChildPages(
+      rootPage.id,
+      workflowConfig.recursive!,
+      (message: string) => {
+        // Update the current processing spinner with progress info
+        if (progressCallback) {
+          progressCallback({
+            message: message,
+            current: 0,
+            total: 1
+          });
+        }
+      }
+    );
     const totalPages = 1 + childPages.length; // root + children
 
     if (progressCallback) {
@@ -375,8 +409,18 @@ export class WorkflowEngine {
     });
   }
 
-  private getWorkflowOutputPath(workflowName: string): string {
-    return path.join(this.globalConfig.output.baseDir, this.sanitizeFilename(workflowName));
+  private getWorkflowOutputPath(workflow: WorkflowDefinition): string {
+    // Use the workflow's directory override if specified, otherwise use the workflow name
+    // Note: empty string "" means no subdirectory (files go to baseDir directly)
+    if (workflow.directory !== undefined) {
+      return workflow.directory === ''
+        ? this.globalConfig.output.baseDir
+        : path.join(this.globalConfig.output.baseDir, workflow.directory);
+    }
+
+    // Default: use sanitized workflow name as directory
+    const directoryName = this.sanitizeFilename(workflow.name);
+    return path.join(this.globalConfig.output.baseDir, directoryName);
   }
 
   private mergeConfigs(globalConfig: GlobalConfig, workflowConfig?: Partial<Config>): Config {
@@ -428,7 +472,15 @@ export class WorkflowEngine {
   ): Promise<number> {
     try {
       const notionPageService = new NotionPageService(this.notionClient.getClient());
-      const childPages = await notionPageService.discoverChildPages(rootPage.id, recursiveConfig);
+      const childPages = await notionPageService.discoverChildPages(
+        rootPage.id,
+        recursiveConfig,
+        (message: string) => {
+          // Update the spinner with progress info
+          const registrySpinner = 'registry-building';
+          this.logger.updateSpinner(registrySpinner, `Scanning all workflows... ${message}`);
+        }
+      );
 
       if (childPages.length === 0) {
         return 0;
@@ -437,7 +489,11 @@ export class WorkflowEngine {
       const pathGenerator = new HierarchyPathGenerator(recursiveConfig);
 
       for (const childPage of childPages) {
-        const outputPath = pathGenerator.generatePath(childPage, path.join(workflowOutputPath, 'pages'));
+        const pageDirectory = this.globalConfig.output.structure.pages.directory;
+        const baseDir = pageDirectory
+          ? path.join(workflowOutputPath, pageDirectory)
+          : workflowOutputPath;
+        const outputPath = pathGenerator.generatePath(childPage, baseDir);
         this.linkRegistryBuilder.addChildPage(childPage, outputPath, undefined, workflowName);
       }
 

@@ -23,6 +23,7 @@ export interface GlobalConfig {
 export interface WorkflowDefinition {
   name: string;
   url: string;
+  directory?: string;
   config?: Partial<Config>;
   recursive?: RecursiveConfig;
 }

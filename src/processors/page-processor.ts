@@ -57,7 +57,12 @@ export class PageProcessor {
       config.output.structure.pages.pattern,
       variables
     );
-    const filePath = join(outputDir, 'pages', filename);
+
+    // Use the configured directory or no subdirectory if empty
+    const pageDirectory = config.output.structure.pages.directory;
+    const filePath = pageDirectory
+      ? join(outputDir, pageDirectory, filename)
+      : join(outputDir, filename);
 
     // Use provided link registry or create a minimal one for this page
     let effectiveLinkRegistry = linkRegistry;

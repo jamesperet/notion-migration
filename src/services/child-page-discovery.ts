@@ -11,6 +11,10 @@ export interface DiscoveredChildPage {
   parentPath: string;
 }
 
+export interface DiscoveryProgressCallback {
+  (message: string): void;
+}
+
 export class ChildPageDiscoveryService {
   constructor(private client: Client) {}
 
@@ -18,7 +22,8 @@ export class ChildPageDiscoveryService {
     rootPageId: string,
     config: RecursiveConfig,
     parentPath: string = '',
-    currentLevel: number = 0
+    currentLevel: number = 0,
+    progressCallback?: DiscoveryProgressCallback
   ): Promise<DiscoveredChildPage[]> {
     if (!config.enabled || currentLevel >= (config.maxDepth || 10)) {
       return [];
@@ -29,7 +34,9 @@ export class ChildPageDiscoveryService {
     try {
       const childPageIds = await this.extractChildPageIds(rootPageId);
 
-      console.log(`📄 Found ${childPageIds.length} child pages at level ${currentLevel}`);
+      if (progressCallback) {
+        progressCallback(`📄 Found ${childPageIds.length} child pages at level ${currentLevel}`);
+      }
 
       // Process all child pages found
       const limitedChildPageIds = childPageIds;
@@ -53,14 +60,18 @@ export class ChildPageDiscoveryService {
         };
 
         childPages.push(childPage);
-        console.log(`  📑 ${childTitle} (level ${currentLevel + 1})`);
+
+        if (progressCallback) {
+          progressCallback(`  📑 ${childTitle} (level ${currentLevel + 1})`);
+        }
 
         // Recursively discover nested child pages
         const nestedChildren = await this.discoverChildPages(
           childId,
           config,
           childPath,
-          currentLevel + 1
+          currentLevel + 1,
+          progressCallback
         );
 
         childPages.push(...nestedChildren);

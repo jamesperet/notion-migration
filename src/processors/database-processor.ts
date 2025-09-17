@@ -63,7 +63,11 @@ export class DatabaseProcessor {
           'database-name': database.title
         }
       );
-      const databasePath = join(outputDir, 'pages', databaseFilename);
+      // Use the configured directory or no subdirectory if empty
+      const pageDirectory = config.output.structure.pages.directory;
+      const databasePath = pageDirectory
+        ? join(outputDir, pageDirectory, databaseFilename)
+        : join(outputDir, databaseFilename);
       registryBuilder.addDatabase(database, databasePath);
 
       for (const [index, databasePage] of database.pages.entries()) {
@@ -83,7 +87,11 @@ export class DatabaseProcessor {
             config.output.structure.pages.pattern,
             variables
           );
-          const filePath = join(outputDir, 'pages', filename);
+          // Use the configured directory or no subdirectory if empty
+          const pageDirectory = config.output.structure.pages.directory;
+          const filePath = pageDirectory
+            ? join(outputDir, pageDirectory, filename)
+            : join(outputDir, filename);
 
           registryBuilder.addPage(fullPage, filePath, database.id);
           pagesWithPaths.push({ page: fullPage, filePath });
@@ -115,7 +123,11 @@ export class DatabaseProcessor {
             config.output.structure.pages.pattern,
             variables
           );
-          const filePath = join(outputDir, 'pages', filename);
+          // Use the configured directory or no subdirectory if empty
+          const pageDirectory = config.output.structure.pages.directory;
+          const filePath = pageDirectory
+            ? join(outputDir, pageDirectory, filename)
+            : join(outputDir, filename);
           pagesWithPaths.push({ page: fullPage, filePath });
 
         } catch (error) {

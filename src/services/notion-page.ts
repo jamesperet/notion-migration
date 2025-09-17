@@ -3,7 +3,7 @@ import { NotionPage, NotionBlock, NotionImage, NotionFile } from '../types/notio
 import { RecursiveConfig } from '../types/config';
 import { ImageManager } from '../utils/image-manager';
 import { FileManager } from '../utils/file-manager';
-import { ChildPageDiscoveryService, DiscoveredChildPage } from './child-page-discovery';
+import { ChildPageDiscoveryService, DiscoveredChildPage, DiscoveryProgressCallback } from './child-page-discovery';
 
 export class NotionPageService {
   private imageManager: ImageManager;
@@ -67,9 +67,10 @@ export class NotionPageService {
 
   async discoverChildPages(
     pageId: string,
-    config: RecursiveConfig
+    config: RecursiveConfig,
+    progressCallback?: DiscoveryProgressCallback
   ): Promise<DiscoveredChildPage[]> {
-    return this.childPageDiscovery.discoverChildPages(pageId, config);
+    return this.childPageDiscovery.discoverChildPages(pageId, config, '', 0, progressCallback);
   }
 
   async extractChildPageMetadata(pageId: string): Promise<{

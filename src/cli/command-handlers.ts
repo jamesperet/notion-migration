@@ -150,38 +150,7 @@ export async function handleWorkflowCommand(
     // Process all workflows
     const results = await workflowEngine.processAllWorkflows();
 
-    // Show final summary
-    logger.success('All workflows completed!');
-    console.log('');
-
-    const totalPages = results.reduce((sum, r) => sum + r.pagesProcessed, 0);
-    const totalImages = results.reduce((sum, r) => sum + r.imagesDownloaded, 0);
-    const totalFiles = results.reduce((sum, r) => sum + r.filesDownloaded, 0);
-    const totalErrors = results.reduce((sum, r) => sum + r.errors.length, 0);
-
-    logger.info(chalk.bold('WORKFLOW SUMMARY'));
-    logger.info(chalk.gray('─'.repeat(50)));
-
-    results.forEach(result => {
-      const status = result.errors.length > 0 ?
-        chalk.yellow('⚠') : chalk.green('✔');
-
-      logger.info(`${status} ${chalk.bold(result.workflowName)}`);
-      logger.info(`   ${chalk.gray('Pages:')} ${result.pagesProcessed}`);
-      logger.info(`   ${chalk.gray('Images:')} ${result.imagesDownloaded}`);
-      logger.info(`   ${chalk.gray('Files:')} ${result.filesDownloaded}`);
-
-      if (result.errors.length > 0) {
-        logger.info(`   ${chalk.red('Errors:')} ${result.errors.length}`);
-      }
-    });
-
-    logger.info(chalk.gray('─'.repeat(50)));
-    logger.info(`${chalk.bold('TOTALS:')} ${totalPages} pages, ${totalImages} images, ${totalFiles} files`);
-
-    if (totalErrors > 0) {
-      logger.warning(`${totalErrors} errors occurred (check individual workflow logs)`);
-    }
+    // The workflow engine already provides a comprehensive summary
 
   } catch (error: any) {
     logger.error(`Workflow processing failed: ${error.message}`);
@@ -254,7 +223,11 @@ async function handleRecursivePageExtraction(
 
   try {
     // Add root page to registry
-    const rootOutputPath = path.join(config.output.baseDir, 'pages', `${sanitizeFilename(page.title)}.md`);
+    // Use the configured directory or no subdirectory if empty
+    const pageDirectory = config.output.structure.pages.directory;
+    const rootOutputPath = pageDirectory
+      ? path.join(config.output.baseDir, pageDirectory, `${sanitizeFilename(page.title)}.md`)
+      : path.join(config.output.baseDir, `${sanitizeFilename(page.title)}.md`);
     linkRegistryBuilder.addPage(page, rootOutputPath, undefined, 'root');
 
     // Discover and register child pages
@@ -266,7 +239,10 @@ async function handleRecursivePageExtraction(
         const pathGenerator = new HierarchyPathGenerator(config.recursive);
 
         for (const childPage of childPages) {
-          const outputPath = pathGenerator.generatePath(childPage, path.join(config.output.baseDir, 'pages'));
+          const baseDir = pageDirectory
+            ? path.join(config.output.baseDir, pageDirectory)
+            : config.output.baseDir;
+          const outputPath = pathGenerator.generatePath(childPage, baseDir);
           linkRegistryBuilder.addChildPage(childPage, outputPath, undefined, 'root');
         }
 
