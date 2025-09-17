@@ -18,6 +18,10 @@ export function setupCommander(): Command {
     .option('--skip-files', 'Skip downloading files/attachments')
     .option('--skip-existing', 'Skip downloading files that already exist locally')
     .option('--config <path>', 'Use custom configuration file')
+    .option('--recursive', 'Extract child pages recursively')
+    .option('--hierarchy-strategy <strategy>', 'Hierarchy organization strategy (hierarchy, flat, hybrid)', 'hierarchy')
+    .option('--max-depth <number>', 'Maximum recursion depth', parseInt, 10)
+    .option('--flatten-separator <separator>', 'Separator for flattened names', '--')
     .option('--quiet', 'Minimal output')
     .option('--verbose', 'Detailed output')
     .action(handleExtractCommand);

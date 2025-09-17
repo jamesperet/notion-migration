@@ -1,5 +1,6 @@
 import { LinkRegistry, PageLinkInfo } from '../types/links';
 import { NotionPage, NotionDatabase, NotionResult } from '../types/notion';
+import { DiscoveredChildPage } from './child-page-discovery';
 import { NotionLinkParser } from '../utils/link-parser';
 import path from 'path';
 
@@ -47,6 +48,28 @@ export class LinkRegistryBuilder {
     }
   }
 
+  addChildPage(
+    childPage: DiscoveredChildPage,
+    outputPath: string,
+    parentDatabase?: string,
+    workflowName?: string
+  ): void {
+    const linkInfo: PageLinkInfo = {
+      id: childPage.id,
+      title: childPage.title,
+      url: childPage.url,
+      outputPath: this.normalizeOutputPath(outputPath),
+      type: 'page',
+      parentDatabase,
+      workflowName,
+      hierarchyLevel: childPage.hierarchyLevel,
+      parentPageId: childPage.parentId,
+      pageOrder: childPage.pageOrder
+    };
+
+    this.registry[childPage.id] = linkInfo;
+  }
+
   buildRegistry(): LinkRegistry {
     return { ...this.registry };
   }
@@ -90,6 +113,20 @@ export class LinkRegistryBuilder {
       databases,
       total: pages + databases
     };
+  }
+
+  findChildPages(parentId: string): PageLinkInfo[] {
+    return Object.values(this.registry).filter(
+      info => info.parentPageId === parentId
+    );
+  }
+
+  findParentPage(childId: string): PageLinkInfo | null {
+    const child = this.findPageById(childId);
+    if (!child || !child.parentPageId) {
+      return null;
+    }
+    return this.findPageById(child.parentPageId);
   }
 
   clear(): void {

@@ -178,27 +178,78 @@ export class LinkTransformer {
     }
 
     // Calculate relative path from current file to target file
-    const currentDir = path.dirname(currentFilePath);
-    const relativePath = path.relative(currentDir, pageInfo.outputPath);
+    const relativePath = this.calculateHierarchyAwareRelativePath(currentFilePath, pageInfo.outputPath);
 
-    // Normalize to forward slashes for markdown compatibility
-    const normalizedPath = relativePath.replace(/\\/g, '/');
+    return `[${linkText}](${relativePath})`;
+  }
 
-    return `[${linkText}](${normalizedPath})`;
+  private calculateHierarchyAwareRelativePath(fromPath: string, toPath: string): string {
+    // Normalize paths to forward slashes
+    const normalizedFromPath = fromPath.replace(/\\/g, '/');
+    const normalizedToPath = toPath.replace(/\\/g, '/');
+
+    // Get directory paths
+    const fromDir = path.dirname(normalizedFromPath).replace(/\\/g, '/');
+    const toDir = path.dirname(normalizedToPath).replace(/\\/g, '/');
+    const toFile = path.basename(normalizedToPath);
+
+    // Handle same directory case
+    if (fromDir === toDir) {
+      return `./${toFile}`;
+    }
+
+    // Split paths into segments
+    const fromSegments = fromDir.split('/').filter(s => s.length > 0);
+    const toSegments = toDir.split('/').filter(s => s.length > 0);
+
+    // Find common ancestor
+    let commonLength = 0;
+    const minLength = Math.min(fromSegments.length, toSegments.length);
+
+    for (let i = 0; i < minLength; i++) {
+      if (fromSegments[i] === toSegments[i]) {
+        commonLength++;
+      } else {
+        break;
+      }
+    }
+
+    // Calculate how many levels to go up
+    const levelsUp = fromSegments.length - commonLength;
+
+    // Calculate path to target
+    const pathDown = toSegments.slice(commonLength);
+
+    // Build relative path
+    const upPath = '../'.repeat(levelsUp);
+    const downPath = pathDown.length > 0 ? pathDown.join('/') + '/' : '';
+
+    return `${upPath}${downPath}${toFile}`;
   }
 
   private applyCustomPattern(linkText: string, pageInfo: PageLinkInfo, currentFilePath?: string): string {
     let pattern = this.config.internal.pattern || '[{title}]({relative-path})';
 
-    // Replace placeholders
+    // Replace basic placeholders
     pattern = pattern.replace(/\{title\}/g, pageInfo.title);
     pattern = pattern.replace(/\{text\}/g, linkText);
     pattern = pattern.replace(/\{id\}/g, pageInfo.id);
 
+    // Replace hierarchy-specific placeholders
+    if (pageInfo.hierarchyLevel !== undefined) {
+      pattern = pattern.replace(/\{hierarchy-level\}/g, pageInfo.hierarchyLevel.toString());
+    }
+    if (pageInfo.pageOrder !== undefined) {
+      pattern = pattern.replace(/\{page-order\}/g, pageInfo.pageOrder.toString());
+    }
+    if (pageInfo.parentPageId) {
+      pattern = pattern.replace(/\{parent-id\}/g, pageInfo.parentPageId);
+    }
+
     // Handle path placeholders
     if (pattern.includes('{relative-path}')) {
       const relativePath = currentFilePath ?
-        path.relative(path.dirname(currentFilePath), pageInfo.outputPath).replace(/\\/g, '/') :
+        this.calculateHierarchyAwareRelativePath(currentFilePath, pageInfo.outputPath) :
         pageInfo.outputPath;
       pattern = pattern.replace(/\{relative-path\}/g, relativePath);
     }

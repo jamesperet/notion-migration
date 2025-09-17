@@ -1,4 +1,4 @@
-import { WorkflowConfig, WorkflowDefinition, GlobalConfig, Config } from '../types/config';
+import { WorkflowConfig, WorkflowDefinition, GlobalConfig, Config, RecursiveConfig } from '../types/config';
 import { NotionClient } from './notion-client';
 import { LinkRegistryBuilder } from './link-registry';
 import { LinkOverrideManager } from './link-override-manager';
@@ -8,6 +8,10 @@ import { ProgressReporter } from '../cli/progress-reporter';
 import { Logger } from '../cli/logger';
 import { NotionPage, NotionDatabase } from '../types/notion';
 import { LinkRegistry } from '../types/links';
+import { NotionPageService } from './notion-page';
+import { HierarchyPathGenerator } from './hierarchy-path-generator';
+import { DiscoveredChildPage } from './child-page-discovery';
+import { DEFAULT_RECURSIVE_CONFIG } from '../config/default-config';
 import path from 'path';
 import fs from 'fs/promises';
 import chalk from 'chalk';
@@ -117,6 +121,18 @@ export class WorkflowEngine {
           const outputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled')}.md`);
           this.linkRegistryBuilder.addPage(result, outputPath, undefined, workflow.name);
           pageCount = 1;
+
+          // Handle recursive child pages if enabled
+          const recursiveConfig = this.getRecursiveConfig(workflow);
+          if (recursiveConfig.enabled) {
+            const childPageCount = await this.discoverAndRegisterChildPages(
+              result,
+              workflowOutputPath,
+              recursiveConfig,
+              workflow.name
+            );
+            pageCount += childPageCount;
+          }
         } else if ('pages' in result) {
           // Database
           const dbOutputPath = path.join(workflowOutputPath, 'pages', `${this.sanitizeFilename(result.title || 'untitled-database')}.md`);
@@ -255,7 +271,8 @@ export class WorkflowEngine {
       return {
         output: globalConfig.output,
         frontmatter: globalConfig.frontmatter || { include: [], custom: {} },
-        links: globalConfig.links
+        links: globalConfig.links,
+        recursive: globalConfig.recursive
       };
     }
 
@@ -270,8 +287,52 @@ export class WorkflowEngine {
         dateFormat: workflowConfig.frontmatter?.dateFormat || globalConfig.frontmatter?.dateFormat,
         booleanFormat: workflowConfig.frontmatter?.booleanFormat || globalConfig.frontmatter?.booleanFormat
       },
-      links: globalConfig.links ? { ...globalConfig.links, ...workflowConfig.links } : workflowConfig.links
+      links: globalConfig.links ? { ...globalConfig.links, ...workflowConfig.links } : workflowConfig.links,
+      recursive: workflowConfig.recursive || globalConfig.recursive
     };
+  }
+
+  private getRecursiveConfig(workflow: WorkflowDefinition): RecursiveConfig {
+    // Workflow-specific recursive config takes precedence
+    if (workflow.recursive) {
+      return { ...DEFAULT_RECURSIVE_CONFIG, ...workflow.recursive };
+    }
+
+    // Then global recursive config
+    if (this.globalConfig.recursive) {
+      return { ...DEFAULT_RECURSIVE_CONFIG, ...this.globalConfig.recursive };
+    }
+
+    // Default to disabled
+    return DEFAULT_RECURSIVE_CONFIG;
+  }
+
+  private async discoverAndRegisterChildPages(
+    rootPage: NotionPage,
+    workflowOutputPath: string,
+    recursiveConfig: RecursiveConfig,
+    workflowName: string
+  ): Promise<number> {
+    try {
+      const notionPageService = new NotionPageService(this.notionClient.getClient());
+      const childPages = await notionPageService.discoverChildPages(rootPage.id, recursiveConfig);
+
+      if (childPages.length === 0) {
+        return 0;
+      }
+
+      const pathGenerator = new HierarchyPathGenerator(recursiveConfig);
+
+      for (const childPage of childPages) {
+        const outputPath = pathGenerator.generatePath(childPage, path.join(workflowOutputPath, 'pages'));
+        this.linkRegistryBuilder.addChildPage(childPage, outputPath, undefined, workflowName);
+      }
+
+      return childPages.length;
+    } catch (error) {
+      console.warn(`Failed to discover child pages for ${rootPage.id}:`, error);
+      return 0;
+    }
   }
 
   private extractTitleFromProperties(properties: Record<string, any>): string | null {

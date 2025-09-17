@@ -1,15 +1,19 @@
 import { Client } from '@notionhq/client';
 import { NotionPage, NotionBlock, NotionImage, NotionFile } from '../types/notion';
+import { RecursiveConfig } from '../types/config';
 import { ImageManager } from '../utils/image-manager';
 import { FileManager } from '../utils/file-manager';
+import { ChildPageDiscoveryService, DiscoveredChildPage } from './child-page-discovery';
 
 export class NotionPageService {
   private imageManager: ImageManager;
   private fileManager: FileManager;
+  private childPageDiscovery: ChildPageDiscoveryService;
 
   constructor(private client: Client) {
     this.imageManager = new ImageManager();
     this.fileManager = new FileManager();
+    this.childPageDiscovery = new ChildPageDiscoveryService(client);
   }
 
   async extractPageFromUrl(url: string): Promise<NotionPage> {
@@ -59,6 +63,42 @@ export class NotionPageService {
 
 
     return page;
+  }
+
+  async discoverChildPages(
+    pageId: string,
+    config: RecursiveConfig
+  ): Promise<DiscoveredChildPage[]> {
+    return this.childPageDiscovery.discoverChildPages(pageId, config);
+  }
+
+  async extractChildPageMetadata(pageId: string): Promise<{
+    id: string;
+    title: string;
+    url: string;
+    created_time: string;
+    last_edited_time: string;
+    properties: any;
+  } | null> {
+    try {
+      const pageDetails = await this.client.pages.retrieve({ page_id: pageId });
+
+      if (!('url' in pageDetails)) {
+        return null;
+      }
+
+      return {
+        id: pageId,
+        title: this.extractTitle(pageDetails),
+        url: pageDetails.url,
+        created_time: pageDetails.created_time,
+        last_edited_time: pageDetails.last_edited_time,
+        properties: pageDetails.properties
+      };
+    } catch (error) {
+      console.warn(`Failed to extract metadata for child page ${pageId}:`, error);
+      return null;
+    }
   }
 
   private extractPageIdFromUrl(url: string): string {

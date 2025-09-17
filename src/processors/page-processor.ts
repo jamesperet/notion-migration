@@ -10,6 +10,7 @@ import { LinkRegistryBuilder } from '../services/link-registry';
 import { LinkTransformer } from '../services/link-transformer';
 import { LinkOverrideManager } from '../services/link-override-manager';
 import { LinkRegistry } from '../types/links';
+import { DiscoveredChildPage } from '../services/child-page-discovery';
 
 export interface PageProcessingResult {
   totalImages: number;
@@ -35,13 +36,21 @@ export class PageProcessor {
     config: Config,
     linkRegistry?: LinkRegistry,
     linkOverrideManager?: LinkOverrideManager,
-    databaseName?: string
+    databaseName?: string,
+    hierarchyContext?: {
+      hierarchyLevel: number;
+      parentPath: string;
+      pageOrder: number;
+    }
   ): Promise<PageProcessingResult> {
     // Calculate the output path
     const variables: TemplateVariables = {
       title: page.title,
       'page-id': page.id,
-      'database-name': databaseName
+      'database-name': databaseName,
+      'parent-path': hierarchyContext?.parentPath,
+      'hierarchy-level': hierarchyContext?.hierarchyLevel,
+      'page-order': hierarchyContext?.pageOrder
     };
 
     const filename = TemplateEngine.processTemplate(
@@ -109,6 +118,28 @@ export class PageProcessor {
       downloadedFiles,
       imagesDownloaded: downloadedImages,
       filesDownloaded: downloadedFiles
+    };
+  }
+
+  async processChildPage(
+    childPageInfo: DiscoveredChildPage,
+    outputPath: string,
+    config: Config,
+    linkRegistry?: LinkRegistry,
+    linkOverrideManager?: LinkOverrideManager,
+    databaseName?: string
+  ): Promise<PageProcessingResult> {
+    // This method would need the actual NotionPage content
+    // For now, we'll return a placeholder result
+    // In a real implementation, you'd need to fetch the full page content first
+
+    return {
+      totalImages: 0,
+      totalFiles: 0,
+      downloadedImages: 0,
+      downloadedFiles: 0,
+      imagesDownloaded: 0,
+      filesDownloaded: 0
     };
   }
 }

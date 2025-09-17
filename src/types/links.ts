@@ -10,6 +10,9 @@ export interface PageLinkInfo {
   type: 'page' | 'database';
   parentDatabase?: string;
   workflowName?: string;
+  hierarchyLevel?: number;
+  parentPageId?: string;
+  pageOrder?: number;
 }
 
 export interface LinkTransformResult {

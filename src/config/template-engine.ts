@@ -3,6 +3,62 @@ import { TemplateVariables } from '../types/config';
 import { sanitizeFilename } from '../utils/file-utils';
 
 export class TemplateEngine {
+  private variables: TemplateVariables;
+
+  constructor(variables: TemplateVariables = {}) {
+    this.variables = variables;
+  }
+
+  /**
+   * Update template variables
+   */
+  updateVariables(variables: TemplateVariables): void {
+    this.variables = { ...this.variables, ...variables };
+  }
+
+  /**
+   * Process a template string using instance variables
+   */
+  processTemplate(template: string, additionalVariables: TemplateVariables = {}): string {
+    const allVariables = { ...this.variables, ...additionalVariables };
+    return TemplateEngine.processTemplate(template, allVariables);
+  }
+
+  /**
+   * Process hierarchy-aware path template
+   */
+  processHierarchyPath(template: string, additionalVariables: TemplateVariables = {}): string {
+    const allVariables = { ...this.variables, ...additionalVariables };
+
+    // Special handling for hierarchy paths
+    let result = template;
+
+    // Handle parent-path variable with special directory resolution
+    if (allVariables['parent-path'] && result.includes('{parent-path}')) {
+      const parentPath = String(allVariables['parent-path']);
+      result = result.replace(/\{parent-path\}/g, parentPath);
+    }
+
+    // Process other variables normally
+    Object.entries(allVariables).forEach(([key, value]) => {
+      if (key !== 'parent-path' && value !== undefined && value !== null) {
+        const placeholder = `{${key}}`;
+        result = result.replace(new RegExp(placeholder, 'g'), String(value));
+      }
+    });
+
+    return this.normalizePath(result);
+  }
+
+  /**
+   * Normalize path for cross-platform compatibility
+   */
+  private normalizePath(pathStr: string): string {
+    return pathStr
+      .replace(/\\/g, '/')
+      .replace(/\/+/g, '/')
+      .replace(/^\//, '');
+  }
   /**
    * Process a template string by replacing variables with actual values
    */

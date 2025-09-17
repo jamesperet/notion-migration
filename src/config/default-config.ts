@@ -1,4 +1,4 @@
-import { Config } from '../types/config';
+import { Config, RecursiveConfig } from '../types/config';
 
 export const DEFAULT_CONFIG: Config = {
   output: {
@@ -42,7 +42,28 @@ export const DEFAULT_CONFIG: Config = {
       strategy: 'preserve',
       warnMissing: false
     }
+  },
+  recursive: {
+    enabled: false,
+    strategy: 'hierarchy',
+    maxDepth: 10,
+    directoryDepth: 2,
+    flattenSeparator: '--',
+    pathTemplate: '{parent-path}/{title}.md',
+    preservePageOrder: true,
+    childPagePrefix: undefined
   }
+};
+
+export const DEFAULT_RECURSIVE_CONFIG: RecursiveConfig = {
+  enabled: false,
+  strategy: 'hierarchy',
+  maxDepth: 10,
+  directoryDepth: 2,
+  flattenSeparator: '--',
+  pathTemplate: '{parent-path}/{title}.md',
+  preservePageOrder: true,
+  childPagePrefix: undefined
 };
 
 export const VALID_TEMPLATE_VARIABLES = [
@@ -53,5 +74,8 @@ export const VALID_TEMPLATE_VARIABLES = [
   'filename',
   'ext',
   'index',
-  'date'
+  'date',
+  'parent-path',
+  'hierarchy-level',
+  'page-order'
 ];

@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import path from 'path';
 import { Logger } from './logger';
 import { ProgressManager } from './progress-manager';
 import { NotionClient } from '../services/notion-client';
@@ -6,14 +7,23 @@ import { WorkflowEngine } from '../services/workflow-engine';
 import { PageProcessor } from '../processors/page-processor';
 import { DatabaseProcessor } from '../processors/database-processor';
 import { ConfigLoader } from '../config/config-loader';
-import { Config, WorkflowConfig } from '../types/config';
+import { Config, WorkflowConfig, RecursiveConfig } from '../types/config';
 import { NotionPage, NotionDatabase } from '../types/notion';
+import { DEFAULT_RECURSIVE_CONFIG } from '../config/default-config';
+import { LinkRegistryBuilder } from '../services/link-registry';
+import { NotionPageService } from '../services/notion-page';
+import { HierarchyPathGenerator } from '../services/hierarchy-path-generator';
+import { sanitizeFilename } from '../utils/file-utils';
 interface CLIOptions {
   skipImages: boolean;
   skipFiles: boolean;
   skipExisting: boolean;
   downloadAllPages: boolean;
   configPath?: string;
+  recursive?: boolean;
+  hierarchyStrategy?: string;
+  maxDepth?: number;
+  flattenSeparator?: string;
 }
 
 export interface ExtractOptions {
@@ -24,6 +34,10 @@ export interface ExtractOptions {
   config?: string;
   quiet?: boolean;
   verbose?: boolean;
+  recursive?: boolean;
+  hierarchyStrategy?: string;
+  maxDepth?: number;
+  flattenSeparator?: string;
 }
 
 export interface WorkflowOptions {
@@ -49,13 +63,31 @@ export async function handleExtractCommand(
       await configLoader.loadFromFile(options.config) :
       configLoader.getDefaultConfig();
 
+    // Process recursive configuration from CLI options
+    const recursiveConfig: RecursiveConfig | undefined = options.recursive ? {
+      ...DEFAULT_RECURSIVE_CONFIG,
+      enabled: true,
+      strategy: (options.hierarchyStrategy as any) || 'hierarchy',
+      maxDepth: options.maxDepth || 10,
+      flattenSeparator: options.flattenSeparator || '--'
+    } : undefined;
+
+    // Merge CLI recursive config with loaded config
+    if (recursiveConfig) {
+      config.recursive = { ...config.recursive, ...recursiveConfig };
+    }
+
     // Create CLI options object for backward compatibility
     const cliOptions: CLIOptions = {
       skipImages: options.skipImages || false,
       skipFiles: options.skipFiles || false,
       skipExisting: options.skipExisting || false,
       downloadAllPages: options.downloadAllPages || false,
-      configPath: options.config
+      configPath: options.config,
+      recursive: options.recursive,
+      hierarchyStrategy: options.hierarchyStrategy,
+      maxDepth: options.maxDepth,
+      flattenSeparator: options.flattenSeparator
     };
 
     // Initialize Notion client
@@ -165,6 +197,21 @@ async function handlePageExtraction(
 ): Promise<void> {
   const pageProcessor = new PageProcessor();
 
+  // Check if recursive processing is enabled
+  if (config.recursive?.enabled) {
+    await handleRecursivePageExtraction(page, config, cliOptions, logger);
+  } else {
+    await handleSinglePageExtraction(page, config, cliOptions, logger, pageProcessor);
+  }
+}
+
+async function handleSinglePageExtraction(
+  page: NotionPage,
+  config: Config,
+  cliOptions: CLIOptions,
+  logger: Logger,
+  pageProcessor: PageProcessor
+): Promise<void> {
   const processingSpinner = 'page-processing';
   logger.createSpinner(processingSpinner, `Processing page "${page.title}"...`);
 
@@ -187,6 +234,123 @@ async function handlePageExtraction(
 
   } catch (error: any) {
     logger.failSpinner(processingSpinner, `Processing failed: ${error.message}`);
+    throw error;
+  }
+}
+
+async function handleRecursivePageExtraction(
+  page: NotionPage,
+  config: Config,
+  cliOptions: CLIOptions,
+  logger: Logger
+): Promise<void> {
+  const notionClient = new NotionClient(process.env.NOTION_TOKEN!);
+  const linkRegistryBuilder = new LinkRegistryBuilder();
+  const pageProcessor = new PageProcessor();
+
+  // Phase 1: Build link registry with child pages
+  const registrySpinner = 'registry-building';
+  logger.createSpinner(registrySpinner, 'Discovering child pages...');
+
+  try {
+    // Add root page to registry
+    const rootOutputPath = path.join(config.output.baseDir, 'pages', `${sanitizeFilename(page.title)}.md`);
+    linkRegistryBuilder.addPage(page, rootOutputPath, undefined, 'root');
+
+    // Discover and register child pages
+    if (config.recursive) {
+      const notionPageService = new NotionPageService(notionClient.getClient());
+      const childPages = await notionPageService.discoverChildPages(page.id, config.recursive);
+
+      if (childPages.length > 0) {
+        const pathGenerator = new HierarchyPathGenerator(config.recursive);
+
+        for (const childPage of childPages) {
+          const outputPath = pathGenerator.generatePath(childPage, path.join(config.output.baseDir, 'pages'));
+          linkRegistryBuilder.addChildPage(childPage, outputPath, undefined, 'root');
+        }
+
+        logger.succeedSpinner(registrySpinner, `Found ${childPages.length + 1} pages total (1 root + ${childPages.length} children)`);
+      } else {
+        logger.succeedSpinner(registrySpinner, 'No child pages found');
+      }
+    }
+
+    const linkRegistry = linkRegistryBuilder.buildRegistry();
+
+    // Phase 2: Process all pages
+    const processingSpinner = 'page-processing';
+    logger.createSpinner(processingSpinner, `Processing pages with ${config.recursive?.strategy || 'hierarchy'} strategy...`);
+
+    let totalPagesProcessed = 0;
+    let totalImagesDownloaded = 0;
+    let totalFilesDownloaded = 0;
+
+    // Process root page
+    const rootResult = await pageProcessor.processPage(
+      page,
+      config.output.baseDir,
+      config,
+      linkRegistry
+    );
+    totalPagesProcessed++;
+    totalImagesDownloaded += rootResult.downloadedImages;
+    totalFilesDownloaded += rootResult.downloadedFiles;
+
+    // Process child pages
+    if (config.recursive) {
+      const notionPageService = new NotionPageService(notionClient.getClient());
+      const childPages = await notionPageService.discoverChildPages(page.id, config.recursive);
+
+      for (const childPageInfo of childPages) {
+        try {
+          // Extract full child page content using the URL
+          const fullChildPage = await notionPageService.extractPageFromUrl(childPageInfo.url);
+
+          if (fullChildPage) {
+            // Get the output path for this child page from the registry
+            const outputPath = linkRegistry[childPageInfo.id]?.outputPath;
+            if (outputPath) {
+              // Create hierarchy context for this child page
+              const hierarchyContext = {
+                hierarchyLevel: childPageInfo.hierarchyLevel,
+                parentPath: childPageInfo.parentPath,
+                pageOrder: childPageInfo.pageOrder
+              };
+
+              const childResult = await pageProcessor.processPage(
+                fullChildPage,
+                config.output.baseDir,
+                config,
+                linkRegistry,
+                undefined, // linkOverrideManager
+                undefined, // databaseName
+                hierarchyContext
+              );
+              totalPagesProcessed++;
+              totalImagesDownloaded += childResult.downloadedImages;
+              totalFilesDownloaded += childResult.downloadedFiles;
+            }
+          }
+        } catch (error) {
+          logger.warning(`Failed to process child page "${childPageInfo.title}": ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+
+    const summary = [
+      `Recursive extraction completed`,
+      `📄 Pages: ${totalPagesProcessed} processed`,
+      `🖼️  Images: ${totalImagesDownloaded} downloaded`,
+      `📎 Files: ${totalFilesDownloaded} downloaded`,
+      `📁 Strategy: ${config.recursive?.strategy || 'hierarchy'}`
+    ];
+
+    logger.succeedSpinner(processingSpinner, summary[0]);
+    summary.slice(1).forEach(line => logger.info('  ' + line));
+
+  } catch (error: any) {
+    logger.failSpinner(registrySpinner, `Recursive extraction failed: ${error.message}`);
     throw error;
   }
 }

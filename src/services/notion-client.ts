@@ -27,6 +27,10 @@ export class NotionClient {
     }
   }
 
+  getClient(): Client {
+    return this.client;
+  }
+
   private extractIdFromUrl(url: string): string {
     const match = url.match(/([a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/);
     if (!match) {

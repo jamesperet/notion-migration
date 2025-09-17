@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Config } from '../types/config';
-import { DEFAULT_CONFIG, VALID_TEMPLATE_VARIABLES } from './default-config';
+import { DEFAULT_CONFIG, VALID_TEMPLATE_VARIABLES, DEFAULT_RECURSIVE_CONFIG } from './default-config';
 import { TemplateEngine } from './template-engine';
 
 export class ConfigLoader {
@@ -87,6 +87,16 @@ export class ConfigLoader {
           strategy: userConfig.links?.missing?.strategy ?? DEFAULT_CONFIG.links?.missing?.strategy ?? 'preserve',
           warnMissing: userConfig.links?.missing?.warnMissing ?? DEFAULT_CONFIG.links?.missing?.warnMissing ?? false
         }
+      },
+      recursive: {
+        enabled: userConfig.recursive?.enabled ?? DEFAULT_RECURSIVE_CONFIG.enabled,
+        strategy: userConfig.recursive?.strategy ?? DEFAULT_RECURSIVE_CONFIG.strategy,
+        maxDepth: userConfig.recursive?.maxDepth ?? DEFAULT_RECURSIVE_CONFIG.maxDepth,
+        directoryDepth: userConfig.recursive?.directoryDepth ?? DEFAULT_RECURSIVE_CONFIG.directoryDepth,
+        flattenSeparator: userConfig.recursive?.flattenSeparator ?? DEFAULT_RECURSIVE_CONFIG.flattenSeparator,
+        pathTemplate: userConfig.recursive?.pathTemplate ?? DEFAULT_RECURSIVE_CONFIG.pathTemplate,
+        preservePageOrder: userConfig.recursive?.preservePageOrder ?? DEFAULT_RECURSIVE_CONFIG.preservePageOrder,
+        childPagePrefix: userConfig.recursive?.childPagePrefix ?? DEFAULT_RECURSIVE_CONFIG.childPagePrefix
       }
     };
 
@@ -169,6 +179,34 @@ export class ConfigLoader {
         if (!validMissingStrategies.includes(config.links.missing.strategy)) {
           throw new Error(`Invalid links missing strategy: ${config.links.missing.strategy}. Must be one of: ${validMissingStrategies.join(', ')}`);
         }
+      }
+    }
+
+    // Validate recursive configuration
+    if (config.recursive) {
+      const validStrategies = ['flat', 'hierarchy', 'hybrid'];
+      if (!validStrategies.includes(config.recursive.strategy)) {
+        throw new Error(`Invalid recursive strategy: ${config.recursive.strategy}. Must be one of: ${validStrategies.join(', ')}`);
+      }
+
+      if (config.recursive.maxDepth !== undefined && (config.recursive.maxDepth < 1 || config.recursive.maxDepth > 50)) {
+        throw new Error('Recursive maxDepth must be between 1 and 50');
+      }
+
+      if (config.recursive.directoryDepth !== undefined && (config.recursive.directoryDepth < 1 || config.recursive.directoryDepth > 10)) {
+        throw new Error('Recursive directoryDepth must be between 1 and 10');
+      }
+
+      if (config.recursive.pathTemplate) {
+        if (!TemplateEngine.validateTemplate(config.recursive.pathTemplate, VALID_TEMPLATE_VARIABLES)) {
+          const invalidVars = TemplateEngine.extractVariables(config.recursive.pathTemplate)
+            .filter(v => !VALID_TEMPLATE_VARIABLES.includes(v));
+          throw new Error(`Invalid template variables in recursive pathTemplate "${config.recursive.pathTemplate}": ${invalidVars.join(', ')}`);
+        }
+      }
+
+      if (config.recursive.flattenSeparator && config.recursive.flattenSeparator.length === 0) {
+        throw new Error('Recursive flattenSeparator cannot be empty when specified');
       }
     }
   }

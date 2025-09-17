@@ -4,6 +4,7 @@ export interface Config {
   output: OutputConfig;
   frontmatter: FrontmatterConfig;
   links?: LinkConfig;
+  recursive?: RecursiveConfig;
 }
 
 export interface WorkflowConfig {
@@ -16,12 +17,14 @@ export interface GlobalConfig {
   frontmatter?: FrontmatterConfig;
   links?: LinkConfig;
   linkOverrides?: Record<string, LinkOverride>;
+  recursive?: RecursiveConfig;
 }
 
 export interface WorkflowDefinition {
   name: string;
   url: string;
   config?: Partial<Config>;
+  recursive?: RecursiveConfig;
 }
 
 export interface LinkOverride {
@@ -68,4 +71,18 @@ export interface TemplateVariables {
   ext?: string;
   index?: number;
   date?: string;
+  'parent-path'?: string;
+  'hierarchy-level'?: number;
+  'page-order'?: number;
+}
+
+export interface RecursiveConfig {
+  enabled: boolean;
+  strategy: 'flat' | 'hierarchy' | 'hybrid';
+  maxDepth?: number;
+  directoryDepth?: number;
+  flattenSeparator?: string;
+  pathTemplate?: string;
+  preservePageOrder?: boolean;
+  childPagePrefix?: string;
 }
