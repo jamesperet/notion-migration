@@ -350,7 +350,9 @@ export class WorkflowEngine {
             linkRegistry,
             this.linkOverrideManager,
             undefined, // databaseName
-            hierarchyContext
+            hierarchyContext,
+            workflowConfig.recursive, // recursiveConfig
+            childPageInfo // childPageInfo
           );
           totalPagesProcessed++;
           totalImagesDownloaded += childResult.imagesDownloaded;

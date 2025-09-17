@@ -11,6 +11,8 @@ import { LinkTransformer } from '../services/link-transformer';
 import { LinkOverrideManager } from '../services/link-override-manager';
 import { LinkRegistry } from '../types/links';
 import { DiscoveredChildPage } from '../services/child-page-discovery';
+import { HierarchyPathGenerator } from '../services/hierarchy-path-generator';
+import { RecursiveConfig } from '../types/config';
 
 export interface PageProcessingResult {
   totalImages: number;
@@ -41,28 +43,43 @@ export class PageProcessor {
       hierarchyLevel: number;
       parentPath: string;
       pageOrder: number;
-    }
+    },
+    recursiveConfig?: RecursiveConfig,
+    childPageInfo?: DiscoveredChildPage
   ): Promise<PageProcessingResult> {
     // Calculate the output path
-    const variables: TemplateVariables = {
-      title: page.title,
-      'page-id': page.id,
-      'database-name': databaseName,
-      'parent-path': hierarchyContext?.parentPath,
-      'hierarchy-level': hierarchyContext?.hierarchyLevel,
-      'page-order': hierarchyContext?.pageOrder
-    };
+    let filePath: string;
 
-    const filename = TemplateEngine.processTemplate(
-      config.output.structure.pages.pattern,
-      variables
-    );
+    if (childPageInfo && recursiveConfig?.enabled) {
+      // Use HierarchyPathGenerator for child pages to respect recursive strategy
+      const pathGenerator = new HierarchyPathGenerator(recursiveConfig);
+      const pageDirectory = config.output.structure.pages.directory;
+      const baseDir = pageDirectory
+        ? join(outputDir, pageDirectory)
+        : outputDir;
+      filePath = pathGenerator.generatePath(childPageInfo, baseDir);
+    } else {
+      // Use standard template processing for root pages
+      const variables: TemplateVariables = {
+        title: page.title,
+        'page-id': page.id,
+        'database-name': databaseName,
+        'parent-path': hierarchyContext?.parentPath,
+        'hierarchy-level': hierarchyContext?.hierarchyLevel,
+        'page-order': hierarchyContext?.pageOrder
+      };
 
-    // Use the configured directory or no subdirectory if empty
-    const pageDirectory = config.output.structure.pages.directory;
-    const filePath = pageDirectory
-      ? join(outputDir, pageDirectory, filename)
-      : join(outputDir, filename);
+      const filename = TemplateEngine.processTemplate(
+        config.output.structure.pages.pattern,
+        variables
+      );
+
+      // Use the configured directory or no subdirectory if empty
+      const pageDirectory = config.output.structure.pages.directory;
+      filePath = pageDirectory
+        ? join(outputDir, pageDirectory, filename)
+        : join(outputDir, filename);
+    }
 
     // Use provided link registry or create a minimal one for this page
     let effectiveLinkRegistry = linkRegistry;
