@@ -40,6 +40,7 @@ notion-migrate extract <url> [options]
   --skip-images         Skip downloading images (faster processing)
   --skip-files          Skip downloading files/attachments
   --skip-existing       Skip downloading files that already exist locally
+  --recursive           Extract child pages recursively with configurable organization
   --config <path>       Use custom configuration file
   --quiet               Minimal output
   --verbose             Detailed output
@@ -212,6 +213,7 @@ npm run dev <notion-page-url> [options]
 - `--skip-images` - Skip downloading images for faster processing
 - `--skip-files` - Skip downloading files/attachments for faster processing
 - `--skip-existing` - Skip downloading files that already exist locally
+- `--recursive` - Extract child pages recursively with configurable organization strategies
 - `--config <path>` - Use custom configuration file (see Configuration System below)
 
 Examples:
@@ -219,8 +221,14 @@ Examples:
 # Download all images and files (default)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc
 
+# Extract page with all child pages recursively (preserves hierarchy)
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --recursive
+
 # Skip image downloading for faster processing
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-images
+
+# Recursive extraction with custom configuration
+npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --recursive --config configurations/recursive-config.json
 
 # Skip downloading files that already exist (incremental updates)
 npm run dev https://www.notion.so/your-workspace/Page-Title-123abc --skip-existing
@@ -341,6 +349,7 @@ output/
 ### ✅ Implemented
 - **Modern Professional CLI** - Beautiful interface with real-time progress indicators and 90% reduction in console spam ✨
 - **Enhanced Workflow System** - Process multiple Notion workspaces with global link resolution
+- **Recursive Child Page Processing** - Extract entire page hierarchies with flexible organization strategies ✨
 - **Two-Pass Processing** - Builds complete link registry before conversion for accurate cross-workflow links
 - **Missing Link Detection** - Automatically detects and reports unresolved links with context
 - **Link Override System** - Manual mapping for external references and missing pages
@@ -410,6 +419,113 @@ This is a paragraph with **bold text**, *italic text*, and [a link](https://exam
   - Nested item
 ```
 
+## Recursive Child Page Processing
+
+The tool supports extracting not just individual pages but entire page hierarchies with flexible organization strategies. When the `--recursive` flag is used, the tool will discover and extract all child pages linked from the root page.
+
+### Hierarchy Organization Strategies
+
+#### Preserve Hierarchy (`hierarchy`) - Default
+Maintains Notion's page structure as nested directories:
+```
+output/
+├── project-management.md
+├── project-management/
+│   ├── planning/
+│   │   ├── planning.md
+│   │   ├── requirements.md
+│   │   └── timeline.md
+│   └── development/
+│       ├── development.md
+│       └── frontend.md
+```
+
+#### Flat Structure (`flat`)
+All pages in single directory with hierarchical naming:
+```
+output/
+├── project-management.md
+├── project-management--planning.md
+├── project-management--planning--requirements.md
+├── project-management--planning--timeline.md
+├── project-management--development.md
+└── project-management--development--frontend.md
+```
+
+#### Hybrid Approach (`hybrid`)
+Limited directory depth with flattened deeper levels:
+```
+output/
+├── project-management.md
+├── planning/
+│   ├── planning.md
+│   ├── planning--requirements.md
+│   └── timeline.md
+└── development/
+    ├── development.md
+    └── development--frontend.md
+```
+
+### Recursive Configuration Options
+
+For workflows, add a `recursive` section to your configuration:
+
+```json
+{
+  "recursive": {
+    "enabled": true,
+    "strategy": "hierarchy",
+    "maxDepth": 5,
+    "directoryDepth": 2,
+    "flattenSeparator": "--",
+    "preservePageOrder": true,
+    "childPagePrefix": ""
+  }
+}
+```
+
+**Configuration Options:**
+- `enabled` (boolean) - Enable recursive child page extraction
+- `strategy` (string) - Organization strategy: `hierarchy`, `flat`, or `hybrid`
+- `maxDepth` (number) - Maximum levels to process (default: 10)
+- `directoryDepth` (number) - Max directory nesting for hybrid strategy (default: 2)
+- `flattenSeparator` (string) - Separator for flattened names (default: "--")
+- `preservePageOrder` (boolean) - Maintain Notion page order (default: true)
+- `childPagePrefix` (string) - Optional prefix for child pages
+
+### Link Resolution in Hierarchies
+
+The link transformation system automatically calculates correct relative paths based on the chosen hierarchy strategy:
+
+- **Hierarchy strategy**: `[Planning](./planning/planning.md)`
+- **Flat strategy**: `[Planning](./project-management--planning.md)`
+- **Hybrid strategy**: Mixed relative paths based on actual file locations
+
+### Workflow Integration
+
+In workflow configurations, you can enable recursive processing globally or per workflow:
+
+```json
+{
+  "globalConfig": {
+    "recursive": {
+      "enabled": true,
+      "strategy": "hierarchy"
+    }
+  },
+  "workflows": [
+    {
+      "name": "knowledge-base",
+      "url": "https://notion.so/workspace/kb-abc123",
+      "recursive": {
+        "strategy": "flat",
+        "maxDepth": 3
+      }
+    }
+  ]
+}
+```
+
 ## Configuration System
 
 ### Overview
@@ -427,6 +543,9 @@ The `configurations/` directory contains ready-to-use configuration examples:
 - **[`example-config.json`](configurations/example-config.json)** - Basic configuration example with all options
 - **[`obsidian-config.json`](configurations/obsidian-config.json)** - Optimized for Obsidian vaults with wikilinks
 - **[`test-workflow-config.json`](configurations/test-workflow-config.json)** - Multi-workflow setup example
+- **[`recursive-config.json`](configurations/recursive-config.json)** - Hierarchical recursive processing with directory structure
+- **[`recursive-flat-config.json`](configurations/recursive-flat-config.json)** - Flat recursive processing (all files in one directory)
+- **[`recursive-hybrid-config.json`](configurations/recursive-hybrid-config.json)** - Hybrid recursive processing (limited directory depth)
 
 ### Basic Usage
 
@@ -434,6 +553,11 @@ The `configurations/` directory contains ready-to-use configuration examples:
 # Use predefined configurations
 npm run dev <notion-url> --config configurations/obsidian-config.json
 npm run dev <notion-url> --config configurations/example-config.json
+
+# Recursive processing configurations
+npm run dev <notion-url> --config configurations/recursive-config.json
+npm run dev <notion-url> --config configurations/recursive-flat-config.json
+npm run dev <notion-url> --config configurations/recursive-hybrid-config.json
 
 # Custom configuration
 npm run dev <notion-url> --config my-custom-config.json

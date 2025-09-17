@@ -31,13 +31,8 @@ export class ChildPageDiscoveryService {
 
       console.log(`📄 Found ${childPageIds.length} child pages at level ${currentLevel}`);
 
-      // Limit the number of pages processed for performance (can be made configurable)
-      const maxPagesPerLevel = 10; // Reduced for testing
-      const limitedChildPageIds = childPageIds.slice(0, maxPagesPerLevel);
-
-      if (childPageIds.length > maxPagesPerLevel) {
-        console.log(`⚠️  Limited to first ${maxPagesPerLevel} pages (${childPageIds.length} total found)`);
-      }
+      // Process all child pages found
+      const limitedChildPageIds = childPageIds;
 
       for (let i = 0; i < limitedChildPageIds.length; i++) {
         const childId = limitedChildPageIds[i];

@@ -192,19 +192,37 @@ export class WorkflowEngine {
       const linkRegistry = this.linkRegistryBuilder.buildRegistry();
 
       if ('blocks' in notionResult) {
-        // Single page
+        // Single page - check if recursive processing is enabled
         const processor = new PageProcessor();
-        const pageResult = await processor.processPage(
-          notionResult,
-          workflowOutputPath,
-          workflowConfig,
-          linkRegistry,
-          this.linkOverrideManager
-        );
 
-        result.pagesProcessed = 1;
-        result.imagesDownloaded = pageResult.imagesDownloaded;
-        result.filesDownloaded = pageResult.filesDownloaded;
+        if (workflowConfig.recursive?.enabled) {
+          // Process with recursive child page discovery
+          const recursiveResult = await this.processPageRecursively(
+            notionResult,
+            workflowOutputPath,
+            workflowConfig,
+            linkRegistry,
+            workflow.name,
+            progressCallback
+          );
+
+          result.pagesProcessed = recursiveResult.pagesProcessed;
+          result.imagesDownloaded = recursiveResult.imagesDownloaded;
+          result.filesDownloaded = recursiveResult.filesDownloaded;
+        } else {
+          // Process single page only
+          const pageResult = await processor.processPage(
+            notionResult,
+            workflowOutputPath,
+            workflowConfig,
+            linkRegistry,
+            this.linkOverrideManager
+          );
+
+          result.pagesProcessed = 1;
+          result.imagesDownloaded = pageResult.imagesDownloaded;
+          result.filesDownloaded = pageResult.filesDownloaded;
+        }
       } else if ('pages' in notionResult) {
         // Database
         const processor = new DatabaseProcessor();
@@ -227,6 +245,101 @@ export class WorkflowEngine {
     }
 
     return result;
+  }
+
+  private async processPageRecursively(
+    rootPage: NotionPage,
+    workflowOutputPath: string,
+    workflowConfig: Config,
+    linkRegistry: LinkRegistry,
+    workflowName: string,
+    progressCallback?: (progress: {message: string, current: number, total: number}) => void
+  ): Promise<{pagesProcessed: number, imagesDownloaded: number, filesDownloaded: number}> {
+    const processor = new PageProcessor();
+    const notionPageService = new NotionPageService(this.notionClient.getClient());
+    const pathGenerator = new HierarchyPathGenerator(workflowConfig.recursive!);
+
+    let totalPagesProcessed = 0;
+    let totalImagesDownloaded = 0;
+    let totalFilesDownloaded = 0;
+
+    // Discover child pages
+    const childPages = await notionPageService.discoverChildPages(rootPage.id, workflowConfig.recursive!);
+    const totalPages = 1 + childPages.length; // root + children
+
+    if (progressCallback) {
+      progressCallback({
+        message: `Found ${totalPages} pages (1 root + ${childPages.length} children)`,
+        current: 0,
+        total: totalPages
+      });
+    }
+
+    // Process root page
+    const rootResult = await processor.processPage(
+      rootPage,
+      workflowOutputPath,
+      workflowConfig,
+      linkRegistry,
+      this.linkOverrideManager
+    );
+    totalPagesProcessed++;
+    totalImagesDownloaded += rootResult.imagesDownloaded;
+    totalFilesDownloaded += rootResult.filesDownloaded;
+
+    if (progressCallback) {
+      progressCallback({
+        message: `Processed root page "${rootPage.title}"`,
+        current: totalPagesProcessed,
+        total: totalPages
+      });
+    }
+
+    // Process child pages
+    for (const childPageInfo of childPages) {
+      try {
+        // Extract full child page content using the URL
+        const fullChildPage = await notionPageService.extractPageFromUrl(childPageInfo.url);
+
+        if (fullChildPage) {
+          // Create hierarchy context for this child page
+          const hierarchyContext = {
+            hierarchyLevel: childPageInfo.hierarchyLevel,
+            parentPath: childPageInfo.parentPath,
+            pageOrder: childPageInfo.pageOrder
+          };
+
+          const childResult = await processor.processPage(
+            fullChildPage,
+            workflowOutputPath,
+            workflowConfig,
+            linkRegistry,
+            this.linkOverrideManager,
+            undefined, // databaseName
+            hierarchyContext
+          );
+          totalPagesProcessed++;
+          totalImagesDownloaded += childResult.imagesDownloaded;
+          totalFilesDownloaded += childResult.filesDownloaded;
+
+          if (progressCallback) {
+            progressCallback({
+              message: `Processed "${childPageInfo.title}" (level ${childPageInfo.hierarchyLevel})`,
+              current: totalPagesProcessed,
+              total: totalPages
+            });
+          }
+        }
+      } catch (error) {
+        console.warn(`Failed to process child page "${childPageInfo.title}": ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    return {
+      pagesProcessed: totalPagesProcessed,
+      imagesDownloaded: totalImagesDownloaded,
+      filesDownloaded: totalFilesDownloaded
+    };
   }
 
   private async generateMissingLinksReport(): Promise<void> {

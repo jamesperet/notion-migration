@@ -5,7 +5,7 @@
       "structure": {
         "pages": {
           "pattern": "{title}.md",
-          "directory": "pages",
+          "directory": "",
           "subfolder": false
         },
         "images": {
@@ -51,6 +51,15 @@
         "title": "Outpost Gamma",
         "path": "projects/outpost-gamma/outpost-gamma-project.md"
       }
+    },
+    "recursive": {
+      "enabled": true,
+      "strategy": "hybrid",
+      "maxDepth": 10,
+      "directoryDepth": 2,
+      "flattenSeparator": "--",
+      "preservePageOrder": true,
+      "pathTemplate": "{parent-path}/{title}.md"
     }
   },
   "workflows": [
