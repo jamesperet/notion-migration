@@ -301,7 +301,10 @@ async function handleRecursivePageExtraction(
                 linkRegistry,
                 undefined, // linkOverrideManager
                 undefined, // databaseName
-                hierarchyContext
+                hierarchyContext,
+                config.recursive, // recursiveConfig
+                childPageInfo, // childPageInfo
+                childPages // allChildPages for sibling analysis
               );
               totalPagesProcessed++;
               totalImagesDownloaded += childResult.downloadedImages;

@@ -86,4 +86,5 @@ export interface RecursiveConfig {
   pathTemplate?: string;
   preservePageOrder?: boolean;
   childPagePrefix?: string;
+  minFilesForDirectory?: number;
 }

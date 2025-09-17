@@ -45,7 +45,8 @@ export class PageProcessor {
       pageOrder: number;
     },
     recursiveConfig?: RecursiveConfig,
-    childPageInfo?: DiscoveredChildPage
+    childPageInfo?: DiscoveredChildPage,
+    allChildPages?: DiscoveredChildPage[]
   ): Promise<PageProcessingResult> {
     // Calculate the output path
     let filePath: string;
@@ -57,7 +58,7 @@ export class PageProcessor {
       const baseDir = pageDirectory
         ? join(outputDir, pageDirectory)
         : outputDir;
-      filePath = pathGenerator.generatePath(childPageInfo, baseDir);
+      filePath = pathGenerator.generatePath(childPageInfo, baseDir, allChildPages);
     } else {
       // Use standard template processing for root pages
       const variables: TemplateVariables = {

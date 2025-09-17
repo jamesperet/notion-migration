@@ -352,7 +352,8 @@ export class WorkflowEngine {
             undefined, // databaseName
             hierarchyContext,
             workflowConfig.recursive, // recursiveConfig
-            childPageInfo // childPageInfo
+            childPageInfo, // childPageInfo
+            childPages // allChildPages for sibling analysis
           );
           totalPagesProcessed++;
           totalImagesDownloaded += childResult.imagesDownloaded;
@@ -495,7 +496,7 @@ export class WorkflowEngine {
         const baseDir = pageDirectory
           ? path.join(workflowOutputPath, pageDirectory)
           : workflowOutputPath;
-        const outputPath = pathGenerator.generatePath(childPage, baseDir);
+        const outputPath = pathGenerator.generatePath(childPage, baseDir, childPages);
         this.linkRegistryBuilder.addChildPage(childPage, outputPath, undefined, workflowName);
       }
 

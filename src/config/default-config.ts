@@ -51,7 +51,8 @@ export const DEFAULT_CONFIG: Config = {
     flattenSeparator: '--',
     pathTemplate: '{parent-path}/{title}.md',
     preservePageOrder: true,
-    childPagePrefix: undefined
+    childPagePrefix: undefined,
+    minFilesForDirectory: 2
   }
 };
 
@@ -63,7 +64,8 @@ export const DEFAULT_RECURSIVE_CONFIG: RecursiveConfig = {
   flattenSeparator: '--',
   pathTemplate: '{parent-path}/{title}.md',
   preservePageOrder: true,
-  childPagePrefix: undefined
+  childPagePrefix: undefined,
+  minFilesForDirectory: 2
 };
 
 export const VALID_TEMPLATE_VARIABLES = [

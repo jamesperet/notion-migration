@@ -9,6 +9,7 @@ export interface DiscoveredChildPage {
   hierarchyLevel: number;
   pageOrder: number;
   parentPath: string;
+  siblingCount?: number;
 }
 
 export interface DiscoveryProgressCallback {
@@ -56,7 +57,8 @@ export class ChildPageDiscoveryService {
           parentId: rootPageId,
           hierarchyLevel: currentLevel + 1,
           pageOrder: config.preservePageOrder ? i : 0,
-          parentPath: childPath
+          parentPath: childPath,
+          siblingCount: limitedChildPageIds.length
         };
 
         childPages.push(childPage);

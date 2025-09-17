@@ -56,33 +56,22 @@
       "enabled": true,
       "strategy": "hybrid",
       "maxDepth": 10,
-      "directoryDepth": 2,
+      "directoryDepth": 3,
       "flattenSeparator": "--",
       "preservePageOrder": true,
-      "pathTemplate": "{parent-path}/{title}.md"
+      "pathTemplate": "{parent-path}/{title}.md",
+      "minFilesForDirectory": 2
     }
   },
   "workflows": [
     {
-      "name": "unity",
-      "directory": "",
-      "url": "https://www.notion.so/kairoscope/Unity-d2eaa3ffedbe43b98d50b45ee93bc4c1",
+      "name": "research",
+      "directory": "research",
+      "url": "https://www.notion.so/kairoscope/Research-0f3f8bff9c3f42d183b1c182ac9bd702",
       "config": {
         "frontmatter": {
           "custom": {
-            "workflow": "unity"
-          }
-        }
-      }
-    },
-    {
-      "name": "assets",
-      "directory": "assets",
-      "url": "https://www.notion.so/kairoscope/d9dfa17a74dc413dad2c409f2ce422c1?v=defdde974b434d7e826fed026477c39a",
-      "config": {
-        "frontmatter": {
-          "custom": {
-            "workflow": "assets"
+            "workflow": "research"
           }
         }
       }
